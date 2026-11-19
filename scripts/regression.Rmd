@@ -1,0 +1,397 @@
+---
+title: "regression"
+output: html_document
+---
+
+```{r}
+library(matrixStats)
+library(mvtnorm)
+library(lme4)
+library(tidyverse)
+library(gtools)
+library(numDeriv)
+source("samplers.R")
+```
+
+
+```{r simulate data}
+n = 1e3
+X = cbind(intercept = 1, x1 = rnorm(n, 0, 10), x2 = rnorm(n, 4, 3))
+beta = c(5,2,-8)
+sigma = 12
+y = rnorm(n, X %*% beta, sigma)
+p = ncol(X)
+```
+
+```{r}
+XtX = t(X) %*% X
+sample_standard_reg = function (y, X, XtX, p, n, M = 1e3) {
+  params = c(rep(0, p), 10)
+  names(params) <- c(paste0("beta_", 1:p), "sigma^2")
+  data = data.frame(i = 0)
+  data[1,2:(p+2)] <- params
+  colnames(data)[2:(p+2)] <- names(params)
+  a <- 1
+  b <- 0.2
+  n <- nrow(X)
+  for (i in 1:M) {
+    params[1:p] <- update_beta(params[p+1], X, XtX, 5 * diag(1, p))
+    params[p+1] <- update_sigma(params[1:p], X, n, a, b)
+    data[i+1,] <- c(i,params)
+  }
+  return (data)
+}
+
+test = sample_standard_reg(y, X, XtX, p, n)
+results = sapply(c(mean=mean, sd=sd), function(x) {sapply(test[,2:(p+2)], x)})
+(results[,1] - c(beta, sigma^2))/c(beta, sigma^2) 
+# ^ relative error is relatively low
+```
+
+
+# mixed-effects model
+
+```{r}
+set.seed(2)
+# X stays the same
+G = 2
+pi = c(1,2,5,4,4,3,2,5,1,1)[1:G]
+pi = pi/sum(pi)
+groups = sample(1:G, n, replace = T, prob = pi)
+Zj = lapply(1:G, function (l) {
+  idx = which(groups == l)
+  X[idx,1]
+})
+# Zj is a vector of ones
+
+Xj = lapply(1:G, function (l) {
+  idx = which(groups == l)
+  X[idx,]
+})
+
+alpha = lapply(1:G, function (x) {
+  rnorm(1, 0, 10)
+})
+
+yj = lapply(1:G, function (j) {
+  ret = rep(0, n)
+  idx = which(groups == j)
+  ret[idx] = Xj[[j]] %*% beta + Zj[[j]] * alpha[[j]] + rnorm(length(idx), 0, 5)
+  return (ret)
+})
+
+y = rowSums(as.data.frame(yj))
+
+plot(y, groups)
+
+l = lme4::lmer(y ~ X[,1] + X[,2] + X[,3] + (1 | groups))
+ranef(l)$groups + fixef(l)[1]
+l
+```
+
+```{r}
+# Xj = lapply(1:G, function (j) {
+#   idx = which(groups == j)
+#   X[idx,]
+# })
+# 
+# XtX = t(X) %*% X
+# Xty = t(X) %*% y
+# 
+# yj = lapply(1:G, function (j) {
+#   idx = which(groups == j)
+#   y[idx]
+# })
+# sum_yj = sapply(yj, sum)
+# 
+# 
+# p = ncol(X)
+# nj = unlist(lapply(Xj, nrow))
+# n = sum(nj)
+# G = length(Xj)
+```
+
+```{r}
+
+lmm_gibbs = function (
+  X, y, groups,
+  M = 1e4,
+  tau2 = 1000, a1 = 100, b1 = 4, a2 = 100, b2 = 4
+) {
+  
+  G = max(groups)
+  Xj = lapply(1:G, function (j) {
+    idx = which(groups == j)
+    X[idx,]
+  })
+  
+  XtX = t(X) %*% X
+  Xty = t(X) %*% y
+  
+  yj = lapply(1:G, function (j) {
+    idx = which(groups == j)
+    y[idx]
+  })
+  sum_yj = sapply(yj, sum)
+  
+  
+  p = ncol(X)
+  nj = unlist(lapply(Xj, nrow))
+  n = sum(nj)
+  
+  params = c(rep(0, p), # fixed-effects
+             rep(0, G), # random-effects
+             c(1,1)) # variance
+  names(params) <- c(
+    paste0("beta", 1:p),
+    paste0("alpha", 1:G),
+    "sigma2_eps",
+    "sigma2_alpha"
+  )
+  data = data.frame(iteration = 0)
+  data[,1+1:length(params)] = params
+  colnames(data) = c(
+    "iteration",
+    names(params)
+  )
+  
+  for (i in 1:M) {
+    params[1:p] <- sample_beta(
+      params[p+1:G], params[p+G+1], # last par is sigma2_eps
+      tau2,
+      XtX, Xj, Xty, p, G
+    )
+    
+    params[p + 1:G] <- sample_alpha(
+      params[1:p], params[p+G+1], params[p+G+2], # last two are sigma2_(eps,alpha) resp.
+      a2, b2,
+      Xj, nj, sum_yj
+    )
+    
+    params[p+G+1] <- sample_sigma2_eps(
+      params[1:p], params[p+1:G],
+      a1, b1,
+      Xj, n, yj
+    )
+    
+    params[p+G+2] <- sample_sigma2_alpha(
+      params[p+1:G],
+      a2, b2,
+      G, nj
+    )
+    
+    data = rbind(data, c(i, params))
+  }
+  return (data)
+}
+
+data = lmm_gibbs(X, y, groups, M = 1e3,
+                 a1 = 4, b1 = 100, a2 = 10, b2 = 1000)
+tail(data)
+newpars = tail(data,1)[,1+ p + 1:G]
+tail(data,1)[,2] + newpars
+```
+
+# fixed-G mixture of random-effects
+
+```{r}
+fix_G_mixture = function (
+  X, y, G,
+  M = 1e3,
+  tau2 = 1000, a1 = 4, b1 = 100, a2 = 100, b2 = 1e4, delta = 1,
+  filename = NULL
+) {
+  
+  XtX = t(X) %*% X
+  Xty = t(X) %*% y
+  
+  
+  p = ncol(X)
+  n = nrow(X)
+  
+  beta = rep(0, p) #c(5, 2, -8) # temporarily set
+  alpha = rnorm(G, 0, 10)
+  sigma2_eps = 1
+  sigma2_alpha = 1
+  groups = sample_z(
+    1, beta, alpha, sigma2_eps, y, X, n, G
+  )
+  # derive quantities
+  Xj = lapply(1:G, function (j) {
+    idx = which(groups == j)
+    X[idx,]
+  })
+  nj = unlist(lapply(Xj, nrow))
+  yj = lapply(1:G, function (j) {
+    idx = which(groups == j)
+    y[idx]
+  })
+  sum_yj = sapply(yj, sum)
+  # done deriving quantities
+  mixweights = sample_mixweights(delta, nj)
+  
+  data = data.frame(iteration = 0)
+  data[,1+1:(p + 2*G + 2)] = c(beta, alpha, mixweights, sigma2_eps, sigma2_alpha)
+  colnames(data) = c(
+    "iteration",
+    paste0("beta", 1:p),
+    paste0("alpha", 1:G),
+    paste0("pi", 1:G),
+    "sigma2_eps",
+    "sigma2_alpha"
+  )
+  
+  if (!is.null(filename)) {
+    group_out = file(filename)
+    writeLines(paste0(as.character(1:n), collapse = ","), group_out)
+    close(group_out)
+    cat(paste0(paste0(groups, collapse = ","), "\n"), file = filename, append = T)
+  }
+  
+  for (i in 1:M) {
+#    beta[1:p] <- sample_beta(alpha, sigma2_eps, tau2, XtX, Xj, Xty, p, G)
+    alpha[1:G] <- sample_alpha(
+      beta, sigma2_eps, sigma2_alpha, 
+      a2, b2,
+      Xj, nj, sum_yj
+    )
+    sigma2_eps = sample_sigma2_eps(beta, alpha, a1, b1, Xj, n, yj)
+    sigma2_alpha = sample_sigma2_alpha(alpha, a2, b2, G, nj)
+    groups = sample_z(
+      mixweights, beta, alpha, sigma2_eps, y, X, n, G
+    )
+    # derive quantities
+    Xj = lapply(1:G, function (j) {
+      idx = which(groups == j)
+      X[idx,]
+    })
+    nj = unlist(lapply(Xj, nrow))
+    yj = lapply(1:G, function (j) {
+      idx = which(groups == j)
+      y[idx]
+    })
+    sum_yj = sapply(yj, sum)
+    # done deriving quantities
+    mixweights = sample_mixweights(delta, nj)
+    
+    if (length(Xj) != G) {
+      browser()
+    }
+    
+    data = try(rbind(data, c(
+      i, beta, alpha, mixweights, sigma2_eps, sigma2_alpha
+    )))
+    
+    if (inherits(data, "try-error")) {
+      browser()
+    }
+    
+    if (!is.null(filename)) {
+      cat(paste0(paste0(groups, collapse = ","), "\n"), file = filename, append = T)
+    }
+  }
+  
+  return (data)
+}
+
+data = fix_G_mixture(X, y, G, a2 = 10, b2 = 1000)
+tail(data)
+newpars = unlist(tail(data,1)[,1+ p + 1:G])
+sort(tail(data,1)[[2]] + newpars)
+```
+
+# rjmcmc 
+```{r}
+split_merge = function (
+  mixweights, beta, alpha, G, sigma2_eps, sigma2_alpha, G,
+  Gmax, a1, b1, a2, b2, delta, tau2,
+  X, y,
+  Xj, yj, sum_yj, nj,
+  XtX, Xty, n, p
+) {
+  if ((G < Gmax && runif(1) <= 0.5) || G == 1) {
+    ret = split(
+      mixweights, beta, alpha, G, sigma2_eps, sigma2_alpha, G,
+      Gmax, a1, b1, a2, b2, delta, tau2,
+      X, y,
+      Xj, yj, sum_yj, nj,
+      XtX, Xty, n, p
+    )
+  } else {
+    ret = merge(
+      mixweights, beta, alpha, G, sigma2_eps, sigma2_alpha, G,
+      Gmax, a1, b1, a2, b2, delta, tau2,
+      X, y,
+      Xj, yj, sum_yj, nj,
+      XtX, Xty, n, p
+    )
+  }
+  ret = ret
+}
+
+split = function (
+  mixweights, beta, alpha, G, sigma2_eps, sigma2_alpha, G, groups,
+  Gmax, a1, b1, a2, b2, delta, tau2,
+  X, y,
+  Xj, yj, sum_yj, nj,
+  XtX, Xty, n, p
+) {
+  j = sample(G, 1)
+  w1 = rbeta(1,2,2)
+  w2 = rbeta(1,2,2)
+  
+  weight_j1 = mixweights[j] + log(w1)
+  weight_j2 = mixweights[j] + log((1 - w1))
+  
+  
+  alpha_j1 = (alpha[j] * w2)/(weight_j1)
+  alpha_j2 = (alpha[j] * (1-w2))/(weight_j2)
+  
+  new_alpha = c(alpha[1:(j-1)], alpha_j1, alpha_j2, alpha[(j+1):G])
+  new_weight = c(mixweights[1:(j-1)], weight_j1, weight_j2, mixweights[(j+1):G])
+  
+  idx = sort(new_alpha, index.return = TRUE)$ix
+  new_alpha = new_alpha[idx]
+  new_weight = new_weight[idx]
+  
+  lik = logSumExp(dnorm(y, X %*% beta + alpha[groups], sqrt(sigma2_eps), log = T))
+  
+  prior_alpha_j = dnorm(1/alpha[j], 0, sqrt(sigma2_alpha), log = T)
+  
+  prior_weights = log(ddirichlet(exp(mixweights), rep(delta, G)))
+  # ^ this will have to change when weights get a different prior
+  
+  new_groups = sample_z(
+    mixweights, beta, alpha, sigma2_eps, y, X, n, G
+  )
+  
+  new_lik = logSumExp(dnorm(y, X %*% beta + alpha[new_groups], sqrt(sigma2_eps), log = T))
+  prior_alpha_j12 = logSumExp(dnorm(1/c(alpha_j1,alpha_j2), 0, sqrt(sigma2_alpha), log = T))
+  prior_weights_j12 = log(ddirichlet(exp(new_weights), rep(delta, G+1)))
+  # ^ this will have to change when weights get a different prior
+  
+  x = c(mixweights[j], alpha[j], w1, w2)
+  jac = jacobian(
+    func = function (x) {
+      c(x[1] * x[3], x[1] * (1-x[3]), (x[2] * x[4])/(x[1] * x[3]), (x[2] * (1-x[4]))/(x[1] * (1-x[3])))
+    },
+    x = x
+  )
+  jac = abs(det(jac))
+  
+}
+
+merge = function (
+  mixweights, beta, alpha, G, sigma2_eps, sigma2_alpha, G,
+  Gmax, a1, b1, a2, b2, delta, tau2,
+  X, y,
+  Xj, yj, sum_yj, nj,
+  XtX, Xty, n, p
+) {
+  
+}
+```
+
+
+
+
