@@ -1,0 +1,434 @@
+\documentclass[twoside,12pt,bibstyle=chem-acs]{reedthesis}
+
+\usepackage{style}
+\appendix
+\begin{document}
+
+ \chapter{Computations}
+         \addcontentsline{toc}{chapter}{Computations}
+	\chaptermark{Computations}
+	\markboth{Computations}{Computations}
+	% The three lines above are to make sure that the headers are right, that the intro gets included in the table of contents, and that it doesn't get numbered 1 so that chapter one is 1.
+\label{appendix: Computations}
+
+
+\section{Mixed effects model updates}
+We derive conditional probability distributions for a gibbs samplers based on the model
+\begin{alignat*}{2}
+\bm{y}_{j} &~|~ \bm\beta, \bm\alpha, \sigma^2_\eps  &&\sim N(\bm{X}_{j} \bm\beta + \alpha_j, \sigma_\epsilon^2 I_{n_j}), \\
+\bm\beta & &&\sim N(0, \tau^2 I_p), \\
+\alpha_j &~|~ \sigma^2_\alpha &&\sim N(0, \sigma_\alpha^2), \\
+\sigma^2_\eps &&&\sim IG(a_1,b_1), \\
+\sigma^2_\alpha &&&\sim IG(a_2,b_2);
+\intertext{Where $\tau^2, a_1, a_2, b_1, b_2$ are prior hyperparameters.}
+\end{alignat*}
+
+\subsubsection{A useful fact about the data likelihood}
+First we establish a useful fact to be used with the multivariate normal. Let $\bm{x}, \bm{y} \in \R^n$ and let $A$ be a square (invertible) $n\times n$ matrix. Then we have both
+\begin{align*}
+(\bm{x} + \bm{y})^\top A^{-1} (\bm{x} + \bm{y}) &= (\bm{x}^\top A^{-1} \bm{x}) + (2\bm{x}^\top A^{-1} \bm{y}) + (\bm{y}^\top A^{-1} \bm{y}) \\
+&= (\bm{x}^\top A^{-1} \bm{x}) + (2\bm{y}^\top A^{-1} \bm{x}) + (\bm{y}^\top A^{-1} \bm{y}) 
+\intertext{The second equality is obtained because both $\bm{x}$ and $\bm{y}$ can be swapped in the cross term. Then since we have the data model
+\[ \bm{y}_j \sim N(\bm{X}_j \bm\beta + \alpha_j, \Sigma_j), \]
+where $\Sigma_j = \sigma_\eps^2 I_{n_j}$, our data have likelihood}
+f(\bm{y} ~|~ \bm\beta,\bm\alpha) &\propto \exp\left(
+-\frac{1}{2} \sum_{j=1}^J (\bm{X}_{j}\bm\beta + \alpha_j - \bm{y}_j)^\top \Sigma_j^{-1} (\bm{X}_{j}\bm\beta +\alpha_j - \bm{y}_j)
+\right)
+\intertext{which ``simplifies'' to (using the previous identity)}
+&\propto \exp\left(
+-\frac{1}{2} \sum_{j=1}^J\left(
+ (\bm{X}_j \bm\beta)^\top \Sigma_j^{-1} ({\bm{X}}_j\bm\beta) -2 ({\bm{X}}_j\bm\beta)^\top \Sigma_j^{-1} ({\bm{y}}_j - {\alpha}_j)
+\right)
+\right) \\
+&= \exp\left(
+-\frac{1}{2} \sum_{j=1}^J \left(
+\bm\beta^\top (\bm{X}_j^\top \Sigma_j^{-1} \bm{X}_j) \bm\beta - 2\bm\beta^\top \left(\bm{X}_j^\top \Sigma^{-1}_j ({\bm{y}}_j - {\alpha}_j)\right)
+\right)
+\right) \\
+&= \exp\left(
+-\frac{1}{2} \sum_{j=1}^J \left(
+\bm\beta^\top V_j \bm\beta - 2\bm\beta^\top W_j
+\right)
+\right) \\
+&= \exp\left(
+-\frac{1}{2} \left(
+\bm\beta^\top V \bm\beta - 2\bm\beta^\top W
+\right)
+\right)
+\intertext{where we let
+\[V_j = \bm{X}_j^\top \Sigma_j^{-1} \bm{X}_j, \hspace{0.05\linewidth} W_j = \bm{X}_j^\top \Sigma_j^{-1} ({\bm{y}}_j - {\alpha}_j)\]
+and
+\[V = \sum_{j=1}^J V_j, \hspace{0.05\linewidth} W = \sum_{j=1}^J W_j. \]
+In general (like in the proposed data model from earlier), $\Sigma_j$ will be $\sigma^2 I_{n_j}$ simplifying
+\[V_i = \sigma^{-2}\bm{X}_j^\top \bm{X}_j, \hspace{0.1\linewidth} W_j = \sigma^{-2}\bm{X}_j^\top ({\bm{y}}_j - {\alpha}_j). \]
+We also note that we may do the same with $\alpha_j$, computing that}
+f(\bm{y} ~|~ \bm\beta, \bm\alpha) &\propto \exp\left(
+-\frac{1}{2} \sum_{j=1}^J (\bm1\alpha_j)^\top \Sigma_j^{-1} (\bm1 \alpha_j) - 2 (\bm1\alpha_j)^\top \Sigma_j^{-1} (\bm{y}_j - X_j\bm\beta)
+\right), \\
+&= \exp\left(
+-\frac{1}{2} \sum_{j=1}^J \alpha_j^2\cdot\Sum(\Sigma_j^{-1}) - 2\alpha_j (\bm1^\top \Sigma_j^{-1} (\bm{y}_j - X_j\bm\beta))
+\right) \\
+&= \exp\left(
+-\frac{1}{2} \sum_{j=1}^J \alpha_j^2 S_j^2 - 2\alpha_j m_j
+\right)
+\intertext{and we have
+\[S_j^2 = \Sum(\Sigma^{-1}_j) = \bm1^\top \Sigma_j^{-1}\bm1 = n_j \sigma^{-2}_\eps, \hspace{0.05\linewidth} 
+m_j = \bm1^\top \Sigma_j^{-1} (\bm{y}_j - X_j\bm\beta) = \bm1^\top (\bm{y}_j - X_j\bm\beta) \cdot \sigma^{-2}_\eps. \]}
+\end{align*}
+
+
+\subsection{Conditionals of $\beta$}
+Recall that
+\begin{align*}
+\beta_k &\overset{iid}\sim N(0, \tau^2) \\
+\bm{y}_j &\sim N(\bm{X}_j\bm\beta + \alpha_j, \sigma^2_\eps I_{n_j})
+\intertext{Then we have that}
+f(\beta) &\propto \exp\left(
+-\frac{1}{2\tau^2} \bm\beta^\top \bm\beta
+\right), \\
+f(\bm\beta ~|~ \bm{y}, \bm\alpha, \bm\Sigma) &\propto \exp\left(
+-\frac{1}{2} \left(
+\bm\beta^\top V \bm\beta - 2\bm\beta^\top W
+\right) - \frac{1}{2\tau^2} \bm\beta^\top \bm\beta
+\right) \tag{$V,W$ defined above}\\
+&\propto \exp\left(
+-\frac{1}{2} (\bm\beta^\top \left(V + \frac{1}{\tau^2}I_p\right) \bm\beta - 2\bm\beta^\top W)
+\right)
+\intertext{Then we note that $W = \left(V + \frac{1}{\tau^2}I_p\right)  \left(V + \frac{1}{\tau^2}I_p\right)^{-1} W$ so that when $U =  \left(V + \frac{1}{\tau^2}I_p\right)$,}
+&\propto \exp\left(
+-\frac{1}{2} \left(
+\bm\beta^\top  U\bm\beta - 2\bm\beta^{\top} U (U^{-1}W)
+\right)
+\right) \\
+&\propto \exp\left(
+-\frac{1}{2} (\bm\beta - U^{-1}W)^\top U (\bm\beta - U^{-1}W)
+\right)
+\intertext{meaning that}
+\bm\beta ~|~ \bm{y}, \bm\alpha, \bm\Sigma &\sim N(U^{-1}W, U^{-1}), \\
+&\sim N\left(
+( V + \tau^{-2}I_p )^{-1}W, (V + \tau^{-2}I_p)
+\right).
+%\intertext{It remains to show that $V + \Lambda^{-1}$ is invertible. \textcolor{purple}{I might do this later... the rest of this might not be relevant if I don't} in general, we will be working in the case where $\Sigma_j = \sigma^2I_{n_j}$ so we only have to show that $\bm{X}_j^\top \bm{X}_j$ is invertible, but provided that a specified model is identifiable (meaning the $\bm{X}_j$ have full rank).}
+\end{align*}
+
+\subsection{Updates for $\alpha_j$}
+We compute, like above, that
+\begin{align*}
+f(\bm{y} ~|~ \bm\beta, \alpha_j \sigma^2_\eps, \sigma^2_\alpha) f(\alpha_j ~|~ \sigma^2_\alpha) &\propto f(\bm{y}_j ~|~ \alpha_j, \cdots) f(\alpha_j ~|~ \cdots), \\
+&\propto \exp\left(
+-\frac{1}{2} \sum_{j=1}^J \alpha_j^2 S_j^2 - 2\alpha_j m_j - \frac{1}{2} \frac{\alpha_j^2}{\sigma_\alpha^2}
+\right), \\
+&\propto \exp\left(
+-\frac{1}{2} \left(\alpha_j^2 \left(
+S_j^2 + \sigma^{-2}_\alpha
+\right) - 2\alpha_j m_j 
+\right)\right) \\
+&= \exp\left(
+-\frac{1}{2} \left(
+\alpha_j^2 \left(
+\frac{n_j}{\sigma^2_\eps} + \frac{1}{\sigma^2_\alpha}
+\right) - 2\alpha_j m_j
+\right)
+\right) \\
+&= \exp\left(
+-\frac{1}{2} \left(
+\alpha_j^2 \left(
+\frac{n_j \sigma^2_\alpha + \sigma^2_\eps}{\sigma^2_\alpha \sigma^2_ \eps}
+\right) - 2\alpha_j m_j
+\right)
+\right) \\
+&= \exp\left(
+-\frac{1}{2} \left(
+\frac{\alpha_j^2}{\varsigma^2}
+- 2\alpha_j m_j
+\right)
+\right) \\
+&= \exp\left(
+-\frac{1}{2} \left(
+\frac{\alpha_j^2}{\varsigma^2}
+- 2\frac{\alpha_j\varsigma^2 m_j}{\varsigma^2}
+\right)
+\right) \\
+&\propto \exp\left(
+-\frac{1}{2} \frac{(\alpha_j - \varsigma^2m_j)^2}{\varsigma^2}
+\right) \\
+&\propto N((S_j^2 + \sigma_\alpha^{-2})^{-1}m_j, (S_j^2 + \sigma_\alpha^{-2})^{-1}), \\
+\end{align*}
+
+\subsection{Conditionals of $\sigma^2_\eps$}
+Recall that we let $\sigma^2_\eps$ follow an inverse-gamma distribution
+\begin{align*}
+\sigma^2_\eps &\sim IG(a_1,b_1), \\
+f(\sigma^2_\eps) &\propto (\sigma^2_\eps)^{-(a_1+1)} \exp(-b_1/\sigma^2_\eps).
+\intertext{So then,}
+f(\sigma^2_\eps ~|~ \bm{y}, \bm\beta, \bm\alpha) &= f(\sigma_\eps^2) f(\bm{y} ~|~ \sigma^2, \bm\beta, \bm\alpha), \\
+&\propto (\sigma^2_\eps)^{-(a_1+1)} \exp(-b_1/\sigma^2_\eps) \sigma^{-n} \exp\left(
+-\frac{1}{2\sigma^2_\eps} \sum_{j=1}^J \bm\epsilon_j^\top \bm\epsilon_j
+\right), \\
+&\propto (\sigma_\eps^2)^{-(a_1+1 + n/2)} \exp\left(
+\frac{-b_1 - \frac{1}{2} \sum_{j=1}^J \bm\eps_j^\top \bm\eps_j}{\sigma^2_\eps}
+\right)
+\intertext{where $\bm\eps_j$ are the residuls of group $j$:
+\[ \eps_j = \bm{X}_j\bm\beta +\alpha_j - \bm{y}_j \]
+meaning that}
+\sigma^2_\eps ~|~ \bm{y}, \bm\beta, \bm\alpha &\sim IG\left(a_1 + \frac{n}{2}, b_1 + \frac{1}{2}\sum_{j=1}^J \bm\eps_j^\top \bm\eps_j\right)
+\end{align*}
+
+\subsection{Conditionals of $\sigma^2_\alpha$}
+We recall that we set a similar prior on $\sigma^2_\alpha$ to $\sigma^2_\eps$, so we compute
+\begin{align*}
+f(\sigma^2_\alpha) f(\bm\alpha ~|~ \sigma^2_\alpha) &\propto f(\sigma^2_\alpha ~|~ \bm\alpha)
+\intertext{and furthermore, since $\sigma^2_\alpha$ is unused elsewhere in the model,}
+f(\sigma^2_\alpha ~|~ \bm\alpha) &= f(\sigma^2_\alpha ~|~ \bm\beta, \bm\alpha, \sigma^2_\eps, \bm{y}).
+\intertext{This computation follows directly from conjugacy though. Indeed, we have that}
+\bm\alpha &\sim \prod_{j=1}^JN(0, \sigma^2_\alpha), \\
+\sigma_\alpha^2 &\sim IG(a_2, b_2),
+\intertext{so we conclude that}
+\sigma^2_\alpha ~|~ \bm\alpha &\sim IG\left(a_2 + J/2, b_2 + \frac{1}{2}\bm\alpha^\top \bm\alpha\right).
+\end{align*}
+
+\section{A fixed-$G$ mixture of random-effects}
+We now suppose we are in the mixture setting, and the groups are unknown. So,
+\begin{alignat*}{2}
+y_i &~|~ \bm\beta, \bm\alpha, \sigma^2_\eps, z_i = j &&\sim N(\bm{x}_i \bm\beta + \alpha_j, \sigma_\epsilon^2), \tag{$\star$}\\
+\bm\beta & &&\sim N(0, \tau^2 I_p), \\
+\alpha_j &~|~ \sigma^2_\alpha &&\sim N(0, \sigma_\alpha^2), \\
+z_i &~|~ \bm\mix &&\sim \mult(\bm\mix), \tag{$\star$} \\
+\bm\mix & &&\sim \dir(\delta\bm1_G), \tag{$\star$}\\
+\sigma^2_\eps &&&\sim IG(a_1,b_1), \\
+\sigma^2_\alpha &&&\sim IG(a_2,b_2);
+\intertext{Where $\delta, \tau^2, a_1, a_2, b_1, b_2$ are prior hyperparameters, and lines which have changed are marked with a $(\star)$.}
+\end{alignat*}
+We stress that this model is nearly identical to the one above, except that the groups are unknown. In this case, given $\bm{z}$ we can identify the sets
+\begin{equation*}
+ \bm{y}_j = \{y_i ~|~ z_i = j\},
+ \end{equation*}
+for $j \in [1,G]_{\Z}$. Then, the data model is
+\begin{equation*}
+\bm{y}_j ~|~ \bm\beta, \alpha_j, \sigma^2_\eps, \bm{z} \sim N(\bm{X}_j\bm\beta + \alpha_j, \sigma^2_\eps I_{n_j}),
+\end{equation*}
+which is identical to the above. Accordingly, conditional on $\bm{z}$, the model updates for $\bm\beta, \bm\alpha, \sigma^2_\eps,$ and $\sigma^2_\alpha$ are identical, so we must only provide the updates for $\bm{z}$ and $\bm\mix$.
+
+\subsection{Updates for $z$}
+We take the updates for the allocations as proportional to the likelihood under that mixture component weighted by the corresponding mixture weight, so
+\begin{equation*}
+f(z_i = j ~|~ \bm\beta, \bm\alpha, \bm\mix, \sigma^2_\eps, y_i) \propto \mix_j f(y_i ~|~ \bm\beta, \alpha_j, \sigma^2_\eps, z_i = j)
+\end{equation*}
+or rather
+\begin{equation*}
+f(z_i = j ~|~ \bm\beta, \bm\alpha, \bm\mix, \sigma^2_\eps, y_i) = \frac{\mix_j f(y_i ~|~ \bm\beta, \alpha_j, \sigma^2_\eps, z_i = j)}{
+\sum_{k=1}^G \mix_j f(y_i ~|~ \bm\beta, \alpha_k, \sigma^2_\eps, z_i = k)
+}.
+\end{equation*}
+
+\subsection{Updates for $\mix$}
+We define
+\begin{equation*}
+\bm{n} = \begin{pmatrix}
+|\bm{y}_1|, & \dots, & |\bm{y}_G|
+\end{pmatrix}
+\end{equation*}
+and note that by dirichlet-multinomial conjugacy,
+\begin{align*}
+\bm\mix ~|~ \bm{z} &\sim \dir(\delta \bm1_G + \bm{n})
+\intertext{and then the full conditional is exactly the above, so}
+\bm\mix ~|~ \bm{z}, \bm\beta, \bm\alpha, \sigma^2_\eps, \sigma^2_\alpha, \bm{y} &\sim \dir(\delta \bm1_G + \bm{n}).
+\end{align*}
+
+\section{Selecting $G$ with reversible-jump}
+We now suppose that we would like to make inferences for $G$, and provide the model
+\begin{alignat*}{2}
+y_i &~|~ \bm\beta, \bm\alpha, \sigma^2_\eps, z_i = j &&\sim N(\bm{x}_i \bm\beta + \alpha_j, \sigma_\epsilon^2), \\
+\bm\beta & &&\sim N(0, \tau^2 I_p), \\
+\alpha_j &~|~ \sigma^2_\alpha &&\sim N(0, \sigma_\alpha^2), \\
+z_i &~|~ G,\bm\mix &&\sim \mult(\bm\mix), \\
+\bm\mix &~|~ G &&\sim \dir(\delta\bm1_G), \\
+G & &&\sim \unif(1, G_{max}) \tag{$\star$} \\
+\sigma^2_\eps &&&\sim IG(a_1,b_1), \\
+\sigma^2_\alpha &&&\sim IG(a_2,b_2);
+\intertext{Where, in addition to the other hyperparameters, $G_{max}$ is a hyperparameter. Instead of a uniform distribution, a poisson or exponentially decreasing (i.e., $f(G) \propto 2^{-G}$) prior may be placed to penalize large numbers of groups while still giving support to all groups.}
+\end{alignat*}
+We note that $\dim(\bm\pi) = G-1$ and $\dim(\bm\alpha) = G$, so the value of $G$ changes the dimension of our parameters. We therefore use reversible jump to sample this model. Conditional on $G$, all other updates remain the same, so we only need to derive the updates for this model.
+
+
+
+\subsection{Identifiability constraints}
+Mixture models lack some identifiability up to permutations of the groups. This is typically not an issue, but for reversible jump this can cause issues because our split/merge moves will require some notion of order on the $\bm\alpha$ parameters. We therefore suppose that
+\begin{equation*}
+\alpha_1 < \dots < \alpha_G.
+\end{equation*}
+Accordingly since we are working with order statistics, the prior density of $f(\bm\alpha)$ changes, so
+\begin{equation*}
+f(\bm\alpha) = G! \prod_{g=1}^G f(\alpha_g).
+\end{equation*}
+
+
+
+\subsection{Split/Merge move}
+The split/merge move is accomplished by splitting a mixture component into two, or combining two into one. These are necessarily inverse operations. To split a component into two, we randomly select one of the $G-1$ pairs of adjacent indices, say $j$ and $j+1$ and define a new component $j^*$ with parameters:
+\begin{equation*}
+\mix_{j^*} = \mix_j + \mix_{j+1}
+\hspace{0.1\linewidth}\pi_{j^*}\alpha_{j^*} = \mix_j\alpha_j + \mix_{j+1}\alpha_{j+1}.
+\end{equation*}
+Formally, we will define a map
+\begin{equation*}
+h: \Delta_{G-1} \times \R^G \to \Delta_{G-2} \times \R^{G-1} \times [0,1]^2.
+\end{equation*}.
+The first two terms of $h(\bm\mix, \bm\alpha)$ are as given above, and the other two are noise parameters which allow for an inverse. Furthermore, although $h$ is defined on the whole parameter space, we describe it's behavior just on $\mix_j, \mix_{j+1}, \alpha_j,$ and $\alpha_{j+1}$:
+\begin{equation*}
+h: (\alpha_j, \alpha_{j+1}, \mix_j, \mix_{j+1}) \mapsto \left(
+\mix_j + \mix_{j+1},
+\frac{\mix_j\alpha_j + \mix_{j+1}\alpha_{j+1}}{\pi_j + \pi_{j+1}},
+ w_1, w_2
+\right)
+\end{equation*}
+where $w_1, w_2$ are
+\begin{equation*}
+w_1 = \frac{\mix_j}{\mix_j + \mix_{j+1}}, \hspace{0.1\linewidth} 
+w_2 = \frac{\sqrt{\pi_j\pi_{j+1}}}{\pi_j + \pi_{j+1}} \frac{\alpha_{j+1} - \alpha_j}{\sigma_\alpha}.
+\end{equation*}
+We note a few things about $w_2$. As in \cite{richardson_bayesian_1997}, we will sample $w_2 \sim \Beta(2,2)$ in the split step, but $w_2$ is not necessarily constrained to the unit interval. It is however positive definite since we impose $\alpha_{j+1} > \alpha_j$. Furthermore, the quantity $\frac{\sqrt{\pi_j \pi_{j+1}}}{\pi_j + \pi_{j+1}}$ is on the interval $[0,0.5]$. Finally, the quantity $\alpha_{j+1} - \alpha_j$ has variance at most $2\sigma_\alpha^2$, but since these are two of some $G$ mixture components, this variance is in practice much smaller. Therefore, the probability that $\frac{\alpha_{j+1}-\alpha_j}{\sigma_\alpha} > 2$ is quite small, especially so considering when the difference $\alpha_{j+1} - \alpha_j$ is large, the update of $\sigma_\alpha$ will increase in expectation, thereby reducing the probability that $\frac{\alpha_{j+1} - \alpha_j}{\sigma_\alpha} > 2$. Regardless, if $w_2 > 1$, we reject the move.
+
+We also have the inverse map
+\begin{equation*}
+h^{-1}: \Delta_{G-2} \times \R^{G-1} \times [0,1]^2 \to \Delta_{G-1} \times \R^G,
+\end{equation*}
+\begin{equation*}
+h^{-1}: (\mix_{j^*}, \alpha_{j^*}, w_1, w_2) \mapsto \left(
+\mix_{j^*} w_1, \mix_{j^*} (1-w_1), 
+\alpha_{j^*} - w_2 \sigma_\alpha \sqrt{\frac{\pi_j }{\pi_{j+1}}},
+\alpha_{j^*} + w_2 \sigma_\alpha \sqrt{\frac{\pi_{j+1} }{\pi_j 	}},
+%\frac{\alpha_{j^*} w_2}{\mix_{j^*} w_1}, 
+%\frac{\alpha_{j^*} (1-w_2)}{\mix_{j^*} (1-w_1)}
+\right).
+\end{equation*}
+
+The split operation (on $G$ mixture components) is the inverse of the merge operation: First $w_1, w_2 \sim \Beta(2,2)$ are sampled, a random index $j$ of the $G$ possible components is chosen, and then $h^{-1}(\mix_j, \alpha_j, w_1, w_2) = (\mix_{j_1}, \mix_{j_2}, \alpha_{j_1}, \alpha_{j_2})$ is computed. If the new $\bm\alpha$ parameters, with $\alpha_{j_1}$ and $\alpha_{j_2}$ placed in the position of $\alpha_j$, do not agree with the identifiability constraint, the move is rejected.
+
+Then, for a split on group $j$, we update group allocations $\bm{z}$ for $\bm{y}_j$ into the two groups $j_1$ and $j_2$, we compute the acceptance probability $\max\{A_{split}, 1\}$ where
+%\begin{equation*}
+%A_{merge} = \frac{L(\bm{y}; \alpha_{j^*})}{L(\bm{y}; \alpha_j, \alpha_{j+1})} \frac{(G-1)!f(\alpha_{j^*})f(\bm\mix')}{G!f(\alpha_j)f(\alpha_{j+1})f(\bm\mix)} \frac{f(w_1)f(w_2)\cdot1/(G-1)}{1/(G-1)} \left| \frac{\partial (\mix_{j^*}, \alpha_{j^*}, w_1, w_2)}{\partial (\mix_j, \mix_{j+1}, \alpha_j, \alpha_{j+1})}\right|.
+%\end{equation*}
+%where the first term is the ratio of kernels of the likelihood in $\bm\alpha$, the second is the prior ratio, the third is the inverse ratio of the proposal density, and the fourth is the determinant of the jacobian. In the other case, where some mixture component $j$ is split into $j_1$ and $j_2$, we compute that the proposal is mostly the inverse of the above, but with a different jacobian:
+\begin{equation*}
+A_{split} = 
+\frac{L(\bm{y}; \alpha_{j_1}, \alpha_{j_2})}{L(\bm{y}; \alpha_{j^*})} 
+\frac{(G+1)! f(\alpha_{j_1}) f(\alpha_{j_2})f(\bm\mix')f(\bm{z}')}{G! f(\alpha_{j^*})f(\bm\mix)f(\bm{z})} 
+\frac{1}{f(w_1) f(w_2) P_{alloc}} 
+\left|	
+\frac{\partial (\pi_{j_1}, \pi_{j_2}, \alpha_{j_1}, \alpha_{j_2})}{
+\partial(\pi_j, \alpha_j, w_1, w_2)}
+\right|.
+\end{equation*}
+Where the first term is the likelihood ratio, the second is the prior ratio (noting the condition on $\bm\alpha$ as order statistics), the third is the simplified proposal probability, and the fourth is the jacobian. $P_{alloc}$ is the probability of observing the allocation into groups $\bm{z}'$. This differs from $f(\bm{z}')/f(\bm{z})$ because the latter is the prior probability of observing rankings, whereas the former is a ratio of likelihoods. The product of the two looks similar to
+\[ \left(\frac{\mix_{j_1}^{\delta -1 + |\bm{y}_{j_1}|} \cdot \mix_{j_2}^{\delta - 1 + |\mix{y}_{j_2}|}}{\pi_{j^*}^{\delta - 1 + |\bm{y}_{j_1}| + |\bm{y}_{j_2}|}}\right) \times 
+\left(\prod_{i : z_i = j^*} \frac{\mix_{z'_i} f(y_i; \bm\beta, \alpha_{z'_i}, \sigma^2_\eps)}
+{\sum_{k \in \{j_1, j_2\}} \mix_{k} f(y_i; \bm\beta, \alpha_{k}, \sigma^2_\eps)}\right). \]
+The first term is the ratio of priors, whereas the second is $P_{alloc}$.
+
+ In the case where we merge two components, we collapse the allocations into one and compute the above as though we had just split, and use the inverse. This must. be correct precisely because the reversible-jump algorithm provides reversible jumps, and so inverting the probability must provide a valid probability for the reverse move.
+%In either case, given some $A$, we except the dimension change with probability $\min\{1, A\}$ and move on.
+
+
+\subsection{Birth/Death move}
+
+The birth/death move is implemented similarly to the one described in \cite{richardson_bayesian_1997}. Although we encountered issues with increasingly small acceptance probabilities. In brief, the acceptance probability for the move in \cite{richardson_bayesian_1997} is 
+\begin{equation*}
+A_{birth} = \frac{f(\bm\mix') %f(\bm\alpha')
+ (G+1)! f(\bm{z} ~|~ \bm\mix')}{f(\bm\mix)%f(\bm\alpha)
+ G! f(\bm{z} ~|~ \bm\mix)} \frac{1/(G^*+1)}{f(w_1)} \left|
+\frac{\partial (\bm\mix', \bm\alpha')}{\partial (\bm\mix, \bm\alpha, w_1, w_2)}
+\right|
+\end{equation*}
+and $f(\bm{z}')/f(\bm{z}) = (1-w_1)^{n}$ where $w_1 \sim \Beta(1,G)$. For any nontrivial $w_1$ and $n$, this cases $\min(A_{birth}, 1)$ to be a vanishingly low probability. Accordingly, we include a re-allocation move. We describe these moves now.
+
+In the death case, we randomly sample some empty component $j$ and then apply the map
+\begin{equation*}
+h: (\bm\mix, \bm\alpha) \mapsto \left(
+\frac{\bm\mix_{-j}}{\bm1^\top\bm\mix_{-j}}, \bm\alpha_{-j}, \mix_j, \alpha_j
+\right)
+\end{equation*}
+with inverse
+\begin{equation*}
+h^{-1}: (\bm\mix, \bm\alpha, w_1, w_2) \mapsto \left(
+(w_1, (1-w_1) \bm\mix), (w_2, \bm\alpha)
+\right).
+\end{equation*}
+In the inverse mapping, the index of $w_1$ and $w_2$ is such that the identifiability constraint is satisfied; there is a unique such index so it is well defined.
+
+The birth case operates by sampling $w_1 \sim \Beta(1, G)$ and $w_2 \sim f(\alpha)$ where $f(\alpha)$ is the prior. Then, we identify the $j$ such that $\alpha_j < w_2 < \alpha_{j+1}$\footnote{We may only have one sides of these inequalities if $w_2 < \alpha_1$ or $w_2 > \alpha_G$.} and re-allocate the observations $\bm{y}_j, \bm{y}_{j+1}$ into the three groups. Then the acceptance probabilities are computed with
+\begin{equation*}
+A_{birth} = \frac{f(\bm\mix') %f(\bm\alpha')
+ (G+1)! f(\bm{z}')}{f(\bm\mix)%f(\bm\alpha)
+ G! f(\bm{z})} \frac{1/(G^*+1)}{f(w_1) P_{alloc}} \left|
+\frac{\partial (\bm\pi', \bm\alpha')}{\partial (\bm\pi, \bm\alpha, w_1, w_2)}
+\right|,
+\end{equation*}
+where $G^*$ is the number of empty components and $P_{alloc}$ is as above. For the death case, we let $A_{death}$ be the inverse. We do not include $f(w_2)$ in the above as it cancels out with $f(\bm\alpha')/f(\bm\alpha)$.
+
+
+\section{CAR Spatial Process}
+For a spatial process model, we use areal clustering on a graphical model to provide priors on the mixture weight of each observation. That is, we have some $K$ areal units and the data model
+
+\begin{alignat*}{2}
+y_{ik} &~|~ \bm\beta, \bm\alpha, \sigma^2_\eps, z_{ik} = j &&\sim N(\bm{x}_i \bm\beta + \alpha_j, \sigma_\epsilon^2), \\
+\bm\beta & &&\sim N(0, \tau^2 I_p), \\
+\alpha_j &~|~ \sigma^2_\alpha &&\sim N(0, \sigma_\alpha^2), \\
+z_{ik} &~|~ G,\bm\mix_k &&\sim \mult(\bm\mix_k), \tag{$\star$} \\
+\bm\mix_k &~|~ G, \bm\delta^{(k)} &&\sim \dir(\bm\delta^{(k)}), \tag{$\star$} \\
+\delta^{(k)}_j &~|~ \bm\phi_{1}, \dots, \bm\phi_G &&= \frac{\phi_{jk}}{\sum_{j=1}^G\phi_{jk}}, \tag{$\star$}\\
+\log\bm\phi_j & && \sim \Car(0, \rho, \varsigma^2) \tag{$\star$} \\
+G & &&\sim \unif(1, G_{max}) \\
+\sigma^2_\eps &&&\sim IG(a_1,b_1), \\
+\sigma^2_\alpha &&&\sim IG(a_2,b_2).
+\intertext{Where $\rho$ and $\varsigma^2$ are new hyperparameters. Essentially, there are now region-specific parameters $\bm\delta$, and each $\bm\delta$ is defined by logits $\bm\phi$. The logits are themselves given a conditionally autoregressive prior, so the logits $\bm\phi_k$ will have some degree of spatial smoothness between adjacent regions. Since the CAR prior has no parameters, it does not need to be updates. Likewise, the updates for $z_{ik}$ are not interesting, but the updates for the other two lines with a $(\star)$ must be changed or implemented though.}
+\end{alignat*}
+
+\subsection{New update for $\mix_k$}
+This is similar to the original update for $\bm\mix$, except instead of updating to $\delta\bm1 + \bm{n}$ as we do in the previous case, we factor in the information from the graph, and we sample from $\dir(\bm\delta^{(k)} + \bm{n}^{(k)})$ where
+\begin{equation*}
+\bm{n}^{(k)} = \begin{pmatrix}
+|\bm{y}_{1k}| & \cdots & |\bm{y}_{Gk}|
+\end{pmatrix}.
+\end{equation*}
+
+
+\subsection{Update for $\log\phi_j$}
+We do not claim conditional conjugacies with these parameters and instead use metropolis proposals for each $\bm\phi_1, \dots, \bm\phi_G$ with a proposal offset $\Car(0,\rho,1/4)$. 
+
+First, to justify this proposal distribution, we prove that the sum of two CAR distributions with the same correlation parameter is also a CAR distribution. To do this, suppose we have some $w_1 \sim \Car(\mu, \rho, \sigma^2)$ and $w_2 \sim \Car(\theta, \rho, \tau^2)$. Then, $w_1 \sim N(\mu, (\rho W^* + (1-\rho) I_n)^{-1})$, and likewise with $w_2$. But since the sum of two multivariate normal distributions is a multivariate normal, we know that \cite{halloran_estimation_2000, balocchi_crime_2023}
+\begin{equation*}
+w_1 + w_2 \sim N\left(\mu + \theta, (\tau^2 + \sigma^2) (\rho W^* + (1-\rho) I_n)^{-1}\right) = \Car(\mu + \theta, \rho, \tau^2 + \sigma^2).
+\end{equation*}
+where $W^*$ is the graph laplacian of the adjacency matrix.
+
+So any proposed $\bm\phi$ is distributed by some $\Car(0, \rho, \cdot)$ distribution, and the proposals will have similar spatial structure. The algorithm for sampling, then is given as 
+
+
+\begin{algorithm}
+\begin{algorithmic}
+\For{each $k$ in $1, \dots, G$}
+	\State $\log\bm\phi^\star_k \gets \log\bm\phi_k + \Car(0, \rho, 1/4)$
+	\State $\ell \gets $ log-likelihood
+	\State $\ell \gets \ell + {}$prior log-likelihood of $\bm\delta^{(k)}, \bm\mix_k, \bm{z}$
+	\State Compute/Sample new $\bm\delta^{(k)}, \bm\mix_k, \bm{z}$
+	\State $\ell^\star \gets \ell(\bm{y}; \bm\beta, \bm\alpha, \sigma^2_\eps, \bm{z})$
+	\State $\ell^\star \gets \ell^\star + {}$new prior log-likelihood of $\bm\delta^{(k)}, \bm\mix_k, \bm{z}$
+	\State $\log A \gets \ell^\star - \ell$
+	\If{$\unif(0,1) \le A$}
+		\State Accept new parameters
+	\Else
+		\State Reject new parameters
+	\EndIf
+\EndFor
+\end{algorithmic}
+\caption{Metropolis Updates for $\bm\phi$.}
+\label{alg: phi update}
+\end{algorithm}
+
+
+
+\newpage
+\printbibliography[heading=bibintoc]
+
+\end{document}

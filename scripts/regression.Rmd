@@ -52,9 +52,9 @@ results = sapply(c(mean=mean, sd=sd), function(x) {sapply(test[,2:(p+2)], x)})
 # mixed-effects model
 
 ```{r}
-set.seed(2)
+set.seed(1)
 # X stays the same
-G = 2
+G = 4
 pi = c(1,2,5,4,4,3,2,5,1,1)[1:G]
 pi = pi/sum(pi)
 groups = sample(1:G, n, replace = T, prob = pi)
@@ -69,18 +69,31 @@ Xj = lapply(1:G, function (l) {
   X[idx,]
 })
 
-alpha = lapply(1:G, function (x) {
-  rnorm(1, 0, 10)
-})
+alpha = rnorm(G+1, 0, 20)[c(1,2,3,5)]
+#lapply(1:G, function (x) {
+#  rnorm(1, 0, 20)
+#})
 
 yj = lapply(1:G, function (j) {
   ret = rep(0, n)
   idx = which(groups == j)
-  ret[idx] = Xj[[j]] %*% beta + Zj[[j]] * alpha[[j]] + rnorm(length(idx), 0, 5)
+  ret[idx] = Xj[[j]] %*% beta + Zj[[j]] * alpha[[j]] + rnorm(length(idx), 0, 2.5)
   return (ret)
 })
 
 y = rowSums(as.data.frame(yj))
+
+yj = lapply(1:G, function (j) {
+  ret = rep(0, n)
+  idx = which(groups == j)
+  y[idx]
+})
+
+eps_j = lapply(1:G, function (j) {
+  yj[[j]] - Xj[[j]] %*% beta
+})
+
+obs_alpha = sapply(eps_j, mean)
 
 plot(y, groups)
 
@@ -116,7 +129,7 @@ l
 lmm_gibbs = function (
   X, y, groups,
   M = 1e4,
-  tau2 = 1000, a1 = 100, b1 = 4, a2 = 100, b2 = 4
+  tau2 = 1000, a1 = 2, b1 = 1, a2 = 0.5, b2 = 1
 ) {
   
   G = max(groups)
@@ -161,23 +174,26 @@ lmm_gibbs = function (
       tau2,
       XtX, Xj, Xty, p, G
     )
-    
     params[p + 1:G] <- sample_alpha(
-      params[1:p], params[p+G+1], params[p+G+2], # last two are sigma2_(eps,alpha) resp.
+      beta, params[p+G+1], params[p+G+2], G, # last two are sigma2_(eps,alpha) resp.
       a2, b2,
-      Xj, nj, sum_yj
+      nj, Xj = Xj, sum_yj = sum_yj
     )
     
+    params[1] <- params[1] + mean(params[p+1:G])
+    params[p+1:G] <- params[p+1:G] - mean(params[p+1:G])
+    yminusXbeta = y - X %*% params[1:p]
+    
     params[p+G+1] <- sample_sigma2_eps(
-      params[1:p], params[p+1:G],
-      a1, b1,
-      Xj, n, yj
+      yminusXbeta = yminusXbeta, alpha = params[p+1:G], groups = groups,
+      a1 = a1, b1 = b1,
+      n = n
     )
     
     params[p+G+2] <- sample_sigma2_alpha(
       params[p+1:G],
       a2, b2,
-      G, nj
+      G, n
     )
     
     data = rbind(data, c(i, params))
@@ -185,11 +201,10 @@ lmm_gibbs = function (
   return (data)
 }
 
-data = lmm_gibbs(X, y, groups, M = 1e3,
-                 a1 = 4, b1 = 100, a2 = 10, b2 = 1000)
+data = lmm_gibbs(X, y, groups)
 tail(data)
-newpars = tail(data,1)[,1+ p + 1:G]
-tail(data,1)[,2] + newpars
+newpars = sapply(tail(data,9000)[,1+ p + 1:G], mean)
+sort(mean(tail(data,9000)[,2]) + as.numeric(newpars))
 ```
 
 # fixed-G mixture of random-effects
@@ -198,9 +213,12 @@ tail(data,1)[,2] + newpars
 fix_G_mixture = function (
   X, y, G,
   M = 1e3,
-  tau2 = 1000, a1 = 4, b1 = 100, a2 = 100, b2 = 1e4, delta = 1,
-  filename = NULL
+  tau2 = 1000, a1 = 2, b1 = 1, a2 = 0.5, b2 = 1, delta = 1,
+  filename = NULL, seed = NULL
 ) {
+  if (!is.null(seed)) {
+    set.seed(seed)
+  }
   
   XtX = t(X) %*% X
   Xty = t(X) %*% y
@@ -208,25 +226,21 @@ fix_G_mixture = function (
   
   p = ncol(X)
   n = nrow(X)
+  R = max(y) - min(y)
   
-  beta = rep(0, p) #c(5, 2, -8) # temporarily set
-  alpha = rnorm(G, 0, 10)
-  sigma2_eps = 1
-  sigma2_alpha = 1
+  beta = solve(XtX) %*% Xty #c(5, 2, -8) # temporarily set
+  yminusXbeta = y - X %*% beta
+  alpha = rnorm(G, 0, sqrt(R))
+  sigma2_eps = sqrt(R)
+  sigma2_alpha = sqrt(R)
   groups = sample_z(
-    1, beta, alpha, sigma2_eps, y, X, n, G
+    1, yminusXbeta, alpha, sigma2_eps, n, G
   )
   # derive quantities
-  Xj = lapply(1:G, function (j) {
-    idx = which(groups == j)
-    X[idx,]
-  })
-  nj = unlist(lapply(Xj, nrow))
-  yj = lapply(1:G, function (j) {
-    idx = which(groups == j)
-    y[idx]
-  })
-  sum_yj = sapply(yj, sum)
+  Xj = compute_Xj(G, groups, X)
+  nj = compute_nj(Xj)
+  yj = compute_yj(G, groups, y)
+  sum_yj = compute_sum_yj(yj)
   # done deriving quantities
   mixweights = sample_mixweights(delta, nj)
   
@@ -249,42 +263,49 @@ fix_G_mixture = function (
   }
   
   for (i in 1:M) {
-#    beta[1:p] <- sample_beta(alpha, sigma2_eps, tau2, XtX, Xj, Xty, p, G)
+    if (i < 100) {
+      beta[1:p] <- sample_beta(
+        alpha = alpha, sigma2_eps = sigma2_eps,
+        tau2 = tau2, G = G,
+        XtX = XtX, Xj = Xj, Xty = Xty, p = p
+      )
+    }
     alpha[1:G] <- sample_alpha(
-      beta, sigma2_eps, sigma2_alpha, 
-      a2, b2,
-      Xj, nj, sum_yj
+      beta = beta, sigma2_eps = sigma2_eps, sigma2_alpha = sigma2_alpha,
+      a2 = a2, b2 = b2, G = G,
+      nj = nj, Xj = Xj, sum_yj = sum_yj
     )
-    sigma2_eps = sample_sigma2_eps(beta, alpha, a1, b1, Xj, n, yj)
-    sigma2_alpha = sample_sigma2_alpha(alpha, a2, b2, G, nj)
+    
+    beta[1] <- beta[1] + mean(alpha)
+    alpha <- alpha - mean(alpha)
+    yminusXbeta = y - X %*% beta
+    
+    sigma2_eps = sample_sigma2_eps(
+      yminusXbeta = yminusXbeta, alpha = alpha,  groups = groups,
+      a1 = a1, b1 = b1,
+      n = n
+    )
+    sigma2_alpha = sample_sigma2_alpha(
+      alpha = alpha, 
+      a2 = a2, b2 = b2, G = G,
+      nj = nj
+    )
     groups = sample_z(
-      mixweights, beta, alpha, sigma2_eps, y, X, n, G
+      mixweights = mixweights, yminusXbeta = yminusXbeta, alpha = alpha, 
+      sigma2_eps = sigma2_eps,
+      G = G, n = n
     )
     # derive quantities
-    Xj = lapply(1:G, function (j) {
-      idx = which(groups == j)
-      X[idx,]
-    })
-    nj = unlist(lapply(Xj, nrow))
-    yj = lapply(1:G, function (j) {
-      idx = which(groups == j)
-      y[idx]
-    })
-    sum_yj = sapply(yj, sum)
+    Xj = compute_Xj(G = G, groups = groups, X = X)
+    nj = compute_nj(Xj = Xj)
+    yj = compute_yj(G = G, groups = groups, y = y)
+    sum_yj = compute_sum_yj(yj = yj)
     # done deriving quantities
-    mixweights = sample_mixweights(delta, nj)
+    mixweights = sample_mixweights(delta = delta, nj = nj)
     
-    if (length(Xj) != G) {
-      browser()
-    }
-    
-    data = try(rbind(data, c(
+    data = rbind(data, c(
       i, beta, alpha, mixweights, sigma2_eps, sigma2_alpha
-    )))
-    
-    if (inherits(data, "try-error")) {
-      browser()
-    }
+    ))
     
     if (!is.null(filename)) {
       cat(paste0(paste0(groups, collapse = ","), "\n"), file = filename, append = T)
@@ -294,104 +315,410 @@ fix_G_mixture = function (
   return (data)
 }
 
-data = fix_G_mixture(X, y, G, a2 = 10, b2 = 1000)
+data = fix_G_mixture(X, y, 4, a2 = 2, b2 = 1, M = 1e4, seed = 0)
 tail(data)
-newpars = unlist(tail(data,1)[,1+ p + 1:G])
+newpars = sapply(tail(data,9000)[,1+ p + 1:G], mean)
+sort(mean(tail(data,9000)[,2]) + as.numeric(newpars))
+
+sapply(tail(data,9000)[,1+ p + 1:G], sd)
+
+data %>%
+  pivot_longer(1+p+1:4) %>%
+  mutate(value = value + beta1) %>%
+  ggplot(aes(iteration, value, color = name)) +
+  geom_point(size = 0.5, alpha = 0.25)
+```
+
+
+
+```{r}
+#Library(mixtools)
+#
+#G = normalmixEM(
+#  y - X %*% beta,
+#  k = 4,
+#  maxrestarts = 10000,
+#  arbvar = FALSE,
+#  epsilon = 1e-10
+#)
+#
+#Sd = boot.se(g)
+#Sd$mu.se
+#
+#Sort(g$mu + beta[1])
+```
+
+
+# rjmcmc 
+
+```{r}
+RJ_mixture = function (
+  X, y,
+  M = 1e3,
+  tau2 = 1000, a1 = 2, b1 = 1, a2 = 0.5, b2 = 1, delta = 1, Gmax = 10,
+  filename = NULL, seed = NULL, pb = TRUE
+) {
+  
+  if (!is.null(seed)) {
+    set.seed(seed)
+  }
+  
+  XtX = t(X) %*% X
+  Xty = t(X) %*% y
+  
+  
+  p = ncol(X)
+  n = nrow(X)
+  
+  if (pb) {
+    progress = txtProgressBar(0, Gmax, width = Gmax+1)
+  }
+  
+  G = 2
+  beta = solve(XtX) %*% Xty #c(5, 2, -8) # temporarily set
+  yminusXbeta = y - X %*% beta
+  sigma2_eps = 1/rgamma(1, a1, b1)
+  sigma2_alpha = 1/rgamma(1, a2, b2)
+  alpha = sort(rnorm(G, 0, sqrt(sigma2_alpha)))
+  groups = sample_z(
+    1, yminusXbeta, alpha, sigma2_eps, n, G
+  )
+  # derive quantities
+  Xj = compute_Xj(G, groups, X)
+  nj = compute_nj(Xj)
+  yj = compute_yj(G, groups, y)
+  sum_yj = compute_sum_yj(yj)
+  sum_yj = sapply(yj, sum)
+  # done deriving quantities
+  mixweights = sample_mixweights(delta, nj)
+  
+  Gdiff = Gmax - G
+  data = data.frame(iteration = 0)
+  data[,1+1:(p + 2*Gmax + 2 + 1)] = 
+    c(beta, alpha, rep(0, Gdiff), mixweights, rep(-Inf, Gdiff), sigma2_eps, sigma2_alpha, -Inf)
+  colnames(data) = c(
+    "iteration",
+    paste0("beta", 1:p),
+    paste0("alpha", 1:Gmax),
+    paste0("pi", 1:Gmax),
+    "sigma2_eps",
+    "sigma2_alpha",
+    "log_post"
+  )
+  
+  if (!is.null(filename)) {
+    group_out = file(filename)
+    writeLines(paste0(as.character(1:n), collapse = ","), group_out)
+    close(group_out)
+    cat(paste0(paste0(groups, collapse = ","), "\n"), file = filename, append = T)
+  }
+  
+  for (i in 1:M) {
+    beta[1:p] <- sample_beta(
+      alpha = alpha, sigma2_eps = sigma2_eps, G = G,
+      tau2 = tau2,
+      XtX = XtX, Xj = Xj, Xty = Xty, p = p
+    )
+    
+    alpha <- sample_alpha(
+      beta = beta, sigma2_eps = sigma2_eps,
+      sigma2_alpha = sigma2_alpha, G = G, a2 = a2, b2 = b2,
+      nj = nj, Xj = Xj, sum_yj = sum_yj
+    )
+    
+    beta[1] = beta[1] + mean(alpha)
+    alpha = alpha - mean(alpha)
+    yminusXbeta = y - X %*% beta
+    
+    sigma2_eps = sample_sigma2_eps(
+      yminusXbeta = yminusXbeta, alpha = alpha, groups = groups,
+      a1 = a1, b1 = b1,
+      n = n
+    )
+    sigma2_alpha = sample_sigma2_alpha(
+      alpha = alpha, G = G,
+      a2 = a2, b2 = b2,
+      nj = nj
+    )
+    
+    groups = sample_z(
+      mixweights = mixweights, yminusXbeta = yminusXbeta, alpha = alpha,
+      sigma2_eps = sigma2_eps, G = G, n
+    )
+    
+    s = sort(alpha, index.return = TRUE)$ix
+      alpha = alpha[s]
+    # derive quantities
+    Xj = compute_Xj(G, groups, X, s)
+    nj = compute_nj(Xj)
+    yj = compute_yj(G, groups, y, s)
+    sum_yj = compute_sum_yj(yj)
+    # done deriving quantities
+    mixweights = sample_mixweights(delta, nj, G)
+    
+    sm_result = split_merge(
+      mixweights = mixweights, yminusXbeta = yminusXbeta, alpha = alpha, G = G, 
+      sigma2_eps = sigma2_eps, sigma2_alpha = sigma2_alpha, groups = groups,
+      Gmax = Gmax, a1 = a1, b1 = b1, a2 = a2, b2 = b2, delta = delta, tau2 = tau2,
+      n = n, p = p
+    )
+#    
+#    if (G == 4 && length(sm_result$alpha) < 4) {
+#      browser()
+#    }
+    
+    groups = sm_result$groups
+    mixweights = sm_result$weights
+    alpha = sm_result$alpha
+    
+    if (G != length(alpha)) {
+      Xj = compute_Xj(length(alpha), groups, X)
+      nj = compute_nj(Xj)
+      yj = compute_yj(length(alpha), groups, y)
+      sum_yj = compute_sum_yj(yj)
+      G = length(alpha)
+    }
+    
+    bd_result = birth_death(
+      mixweights = mixweights, alpha = alpha, G = G, sigma2_alpha = sigma2_alpha,
+      sigma2_eps = sigma2_eps, groups = groups, Gmax = Gmax, a2 = a2, b2 = b2, delta = delta,
+      yminusXbeta = yminusXbeta, n = n, p = p, nj = nj
+    )
+    
+    groups = bd_result$groups
+    mixweights = bd_result$weights
+    alpha = bd_result$alpha
+    
+    if (G != length(alpha)) {
+      Xj = compute_Xj(length(alpha), groups, X)
+      nj = compute_nj(Xj)
+      yj = compute_yj(length(alpha), groups, y)
+      sum_yj = compute_sum_yj(yj)
+      G = length(alpha)
+    }
+    
+    lpost = sum(dnorm(y, X %*% beta + alpha[groups], sqrt(sigma2_eps), log = T)) +
+      sum(dnorm(alpha, 0, sqrt(sigma2_alpha), log = T)) +
+      sum(dnorm(beta, 0, tau2, log = T)) +
+      log(ddirichlet(exp(mixweights), rep(delta, G))) +
+      dgamma(1/sigma2_eps, a1, b1, log = T) +
+      dgamma(1/sigma2_alpha, a2, b2, log = T)
+
+    Gdiff = Gmax - G
+    if (inherits(try(rep(NA, Gdiff)), "try-error")) {
+      browser()
+    }
+    data = rbind(data, c(
+      i, beta, alpha, rep(NA, Gdiff), mixweights, rep(NA, Gdiff), sigma2_eps, sigma2_alpha, lpost
+    ))
+    
+    if (pb) {
+      setTxtProgressBar(progress, G)
+    }
+    
+    if (!is.null(filename)) {
+      cat(paste0(paste0(groups, collapse = ","), "\n"), file = filename, append = T)
+    }
+  }
+  if (pb) {
+    close(progress)
+  }
+  
+  return (data)
+}
+
+data = RJ_mixture(X, y, seed = 0, M = 1e4)
+tail(data)
+newpars = unlist(tail(data,1)[,1+ p + 1:10])
 sort(tail(data,1)[[2]] + newpars)
 ```
 
-# rjmcmc 
 ```{r}
-split_merge = function (
-  mixweights, beta, alpha, G, sigma2_eps, sigma2_alpha, G,
-  Gmax, a1, b1, a2, b2, delta, tau2,
-  X, y,
-  Xj, yj, sum_yj, nj,
-  XtX, Xty, n, p
-) {
-  if ((G < Gmax && runif(1) <= 0.5) || G == 1) {
-    ret = split(
-      mixweights, beta, alpha, G, sigma2_eps, sigma2_alpha, G,
-      Gmax, a1, b1, a2, b2, delta, tau2,
-      X, y,
-      Xj, yj, sum_yj, nj,
-      XtX, Xty, n, p
-    )
-  } else {
-    ret = merge(
-      mixweights, beta, alpha, G, sigma2_eps, sigma2_alpha, G,
-      Gmax, a1, b1, a2, b2, delta, tau2,
-      X, y,
-      Xj, yj, sum_yj, nj,
-      XtX, Xty, n, p
-    )
-  }
-  ret = ret
-}
+library(Nmix)
+# reversible jump for mixture of normals
+# y - X %*% beta is just a mixture of normals
+# with mean sigma2_eps,
+# and each cluster center is an alpha parameter
+rj = Nmix(
+  y - X %*% beta, 
+  qkappa = 0, # don't update variance estimates  
+  kappa = 5
+)
 
-split = function (
-  mixweights, beta, alpha, G, sigma2_eps, sigma2_alpha, G, groups,
-  Gmax, a1, b1, a2, b2, delta, tau2,
-  X, y,
-  Xj, yj, sum_yj, nj,
-  XtX, Xty, n, p
-) {
-  j = sample(G, 1)
-  w1 = rbeta(1,2,2)
-  w2 = rbeta(1,2,2)
-  
-  weight_j1 = mixweights[j] + log(w1)
-  weight_j2 = mixweights[j] + log((1 - w1))
-  
-  
-  alpha_j1 = (alpha[j] * w2)/(weight_j1)
-  alpha_j2 = (alpha[j] * (1-w2))/(weight_j2)
-  
-  new_alpha = c(alpha[1:(j-1)], alpha_j1, alpha_j2, alpha[(j+1):G])
-  new_weight = c(mixweights[1:(j-1)], weight_j1, weight_j2, mixweights[(j+1):G])
-  
-  idx = sort(new_alpha, index.return = TRUE)$ix
-  new_alpha = new_alpha[idx]
-  new_weight = new_weight[idx]
-  
-  lik = logSumExp(dnorm(y, X %*% beta + alpha[groups], sqrt(sigma2_eps), log = T))
-  
-  prior_alpha_j = dnorm(1/alpha[j], 0, sqrt(sigma2_alpha), log = T)
-  
-  prior_weights = log(ddirichlet(exp(mixweights), rep(delta, G)))
-  # ^ this will have to change when weights get a different prior
-  
-  new_groups = sample_z(
-    mixweights, beta, alpha, sigma2_eps, y, X, n, G
-  )
-  
-  new_lik = logSumExp(dnorm(y, X %*% beta + alpha[new_groups], sqrt(sigma2_eps), log = T))
-  prior_alpha_j12 = logSumExp(dnorm(1/c(alpha_j1,alpha_j2), 0, sqrt(sigma2_alpha), log = T))
-  prior_weights_j12 = log(ddirichlet(exp(new_weights), rep(delta, G+1)))
-  # ^ this will have to change when weights get a different prior
-  
-  x = c(mixweights[j], alpha[j], w1, w2)
-  jac = jacobian(
-    func = function (x) {
-      c(x[1] * x[3], x[1] * (1-x[3]), (x[2] * x[4])/(x[1] * x[3]), (x[2] * (1-x[4]))/(x[1] * (1-x[3])))
-    },
-    x = x
-  )
-  jac = abs(det(jac))
-  
-}
-
-merge = function (
-  mixweights, beta, alpha, G, sigma2_eps, sigma2_alpha, G,
-  Gmax, a1, b1, a2, b2, delta, tau2,
-  X, y,
-  Xj, yj, sum_yj, nj,
-  XtX, Xty, n, p
-) {
-  
-}
+rj
 ```
 
 
+```{r}
+X = basal::oregon_sample[,c("evc", "elev", "ppt")]
+y = basal::oregon_sample$biomass
+X = as.matrix(X[y > 0,])
+y = y[y > 0]
+y = y^(1/4)
 
+data = RJ_mixture(
+  X, y, M = 3e3,
+  a1 = 3, b1 = 1,
+  a2 = 5, b2 = 40,
+  seed = 0, Gmax = 20
+)
+
+data = fix_G_mixture(
+  X, y, G = 3,
+  a1 = 3, b1 = 1,
+  a2 = 5, b2 = 40,
+)
+```
+
+```{r}
+data %>%
+  pivot_longer(4 + 1:10) %>%
+  mutate(value = value + beta1) %>%
+  ggplot(aes(x = iteration, y = value, color = name)) +
+#  geom_line()
+  geom_point(size = 0.25) +
+  theme_bw() +
+  theme(legend.position = "none")
+
+data$post_ratio = c(data$log_post[2:nrow(data)] - data$log_post[1:(nrow(data)-1)], 0)
+data %>%
+  ggplot(aes(iteration, post_ratio)) +
+  geom_line()
+```
+
+```{r}
+data[,c(5,6,7,25,26,27)]
+```
+
+# Graphical Models
+Moving forward, we will be using graphical models, and clustering on these graphs. Because I do not want to generate a graph, I will use graphs and covariates from the samples we will use later in our actual analyses. Then I will generate regression coefficients, random-effects, groups, and whatnot using the assumed data generating process.
+
+```{r}
+ecomap = read_rds("../data/ecomap.rds")
+load("../data/county_sf.rda")
+county_sf = st_transform(county_sf, st_crs(ecomap)) %>%
+  filter(STATEFP == 41)
+
+oregon_sample = read_rds("../data/oregon_sample.rds")
+oregon_sample = oregon_sample[!is.na(oregon_sample$SUBSECTION),]
+unique(oregon_sample$SUBSECTION)
+
+ecomap = ecomap %>%
+  filter(SUBSECTION %in% unique(oregon_sample$SUBSECTION))
+
+#ecomap_intersect = ecomap %>%
+#  st_intersection(., st_difference(county_sf)) %>%
+#  .[,1:3] %>%
+#  unique()
+
+
+write_rds(ecomap, "../data/oregon_ecomap.rds")
+
+W = ecomap %>%
+  stLMM::car_graph(id = "SUBSECTION") %>%
+  .$adjacency %>%
+  as.matrix()
+
+Wstar = diag(sapply(colnames(W), function (w) {
+  sum(oregon_sample$SUBSECTION == w)
+})) - W
+```
+
+```{r}
+rho = 0.5
+car = c(
+  rmvnorm(1, mean = rep(0, nrow(Wstar)), 
+          sigma = solve(rho * Wstar + (1-rho) * diag(1, nrow(Wstar))))
+)
+names(car) = colnames(Wstar)
+
+ecomap %>%
+  ggplot(aes(fill = car)) +
+  geom_sf() +
+  theme_bw() +
+  scale_fill_viridis_c(begin = 1, end = 0) +
+  theme(legend.position = "none")
+```
+
+```{r}
+spxy = read_rds("../data/spxy.rds")
+spxy = as.data.frame(spxy)
+spxy$LON = sapply(spxy$geometry, function (s) {
+  s[1]
+})
+spxy$LAT = sapply(spxy$geometry, function (s) {
+  s[2]
+})
+
+aux = read_rds("../data/conus_aux_pltcn.rds")
+res = read_rds("../data/conus_resp_pltcn.rds")
+
+spxy = spxy %>% dplyr::select(-geometry)
+
+oregon_sample = left_join(
+  aux, 
+  spxy
+)
+
+oregon_sample = oregon_sample %>%
+  left_join(
+    .,
+    res
+  )
+
+oregon_sample = oregon_sample[oregon_sample$STATECD == 41,]
+oregon_sample = oregon_sample %>%
+  filter(!is.na(SUBSECTION))
+
+oregon_sample[is.na(oregon_sample)] <- 0
+
+#oregon_sample = oregon_sample[
+#  oregon_sample$SUBSECTION %in% oregon_sample[oregon_sample$STATECD == 41,]$SUBSECTION,
+#]
+
+write_rds(oregon_sample, "../data/oregon_sample.rds")
+```
+
+
+```{r}
+X = oregon_sample[,c("elev", "ppt", "tcc23")]
+y = oregon_sample[,"DRYBIO_AG_TON_TPA_ADJ_live"]
+g = oregon_sample$SUBSECTION
+xy = oregon_sample[,c("LON","LAT")]
+
+idx = rep(FALSE, nrow(X))
+idx = idx | y > 0
+X = X[y > 0,]
+g = g[y>0]
+xy = xy[y>0,]
+y = y[y>0]
+y = y^(1/4)
+
+h = hbsae::fSAE.Unit(y, X, area = g)
+beta = h$beta
+X = as.matrix(X)
+
+yminusXbeta = y - X %*% beta
+
+mix = mixtools::normalmixEM(
+  yminusXbeta,k = 10, maxit = 1e4
+)
+
+library(sf)
+join = cbind(xy, g = apply(mix$posterior, 1, which.max)) %>%
+  rbind(
+    .,
+    cbind(oregon_sample[!idx,c("LON", "LAT")], g = 0)
+)
+oregon_sample[!idx,]
+
+join = st_as_sf(join, coords = c("LON", "LAT"))
+
+st_set_crs(join, 4326) %>%
+  ggplot(aes(color = g)) +
+  geom_sf() +
+  theme_void() +
+  scale_color_viridis_b(breaks = 0:10, name = "group")
+
+```
 
