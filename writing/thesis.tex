@@ -1,22 +1,15 @@
 
 \documentclass[
-    12pt,
     twoside,
-    bibstyle=ieee,
-    bibfile=bibliography.bib,
+    12pt,
+    bibstyle=chem-acs,
     headerstyle=uppercase,
 ]{reedthesis}
 
 
-\usepackage{graphicx,latexsym} 
-\usepackage{amssymb,amsthm,amsmath}
-\usepackage{longtable,booktabs,setspace} 
-\usepackage{rotating} 
-\usepackage[english]{babel}
+\usepackage{style}
 
-% \usepackage{times} % other fonts are available like times, bookman, charter, palatino
-
-\title{My Real Final College Paper}
+\title{Bayesian Spatial Clustering and Cluster Count Determination with Applications to Forest Inventories}
 \author{Leland Russell}
 
 \date{May 2027}
@@ -26,6 +19,7 @@
 
 
 \department{Mathematics}
+
 % if you're writing a thesis in an interdisciplinary major,
 % uncomment the line below and change the text as appropriate.
 % check the Senior Handbook if unsure.
@@ -50,9 +44,20 @@
 	
     \include{introduction}
    	
-    \chapter{The First}
-    	This is the first page of the first chapter. You may delete the contents of this chapter so you can add your own text; it's just here to show you some examples. 
+    \include{data}
+    
+    \include{methods}
+    
+    \printbibliography
+    
+    \appendix
+    
+    \include{appendix_computations}
+    
+    \include{appendix_priors}
+    
+    \include{for_next_semester}
 
 
-    \include{ending}
+%    \include{ending}
 \end{document}

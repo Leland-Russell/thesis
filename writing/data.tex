@@ -1,0 +1,92 @@
+%\documentclass[twoside,12pt,bibstyle=chem-acs]{reedthesis}
+%
+%\usepackage{style}
+%
+%\begin{document}
+
+ \chapter{Methods}
+         \addcontentsline{toc}{chapter}{Methods}
+	\chaptermark{Methods}
+	\markboth{Methods}{Methods}
+	% The three lines above are to make sure that the headers are right, that the intro gets included in the table of contents, and that it doesn't get numbered 1 so that chapter one is 1.
+\label{chap: data}
+
+\section{Background}
+The Forest Inventory and Analysis (FIA) program is part of the USDA forest service. It is responsible for conducting yearly survey's of the forests in the USA, and producing high-quality estimates of forest biomass, tree count, carbon sequestration, and more. To facilitate this, it has a multi-stage sampling design described in \cite{bechtold_enhanced_2015}. In brief, 
+\begin{enumerate}
+\itemsep0em
+\item A grid of hexagons is overlayed across the united states. The area of each hexagon is approximately 6000 acres.
+\item[1a.] Each hexagon is populated with plots. Then,
+\item within each hexagon, a plot is sampled to be repeatedly sampled.
+\end{enumerate}
+These points constitute locations to be repeatedly sampled, but each point is not sampled every year. instead, each locations is sampled once every ten years. Prior to sampling,
+\begin{enumerate}
+\itemsep0em
+\setcounter{enumi}{2}
+\item If satellite imagery denies the existence of trees at that location, it is not visited and a zero is marked. Otherwise,
+\item a forester is sent to collect desired measurements of forest attributes.
+\end{enumerate}
+The locations are visited systematically rather than randomly, in fact there is a 10-panel system whereby the plots are divided into ten disjoint panels, and one panel is visited per year. In other parts of the US, there are 5 or 7 year panels. Finally, to preserve anonymity of private parties whose land may be represented in these samples, the FIA reports different coordinates within the hexagon. In general these do not meaningfully change analyses unless certain spatial processes using point-reference observations are desired with high accuracy. In this thesis, we use public coordinates even when using these spatial processes as the impact to accuracy is generally marginal.
+
+
+We use survey data and remotely sensed observations across Oregon over the course of one ten-year panel. The USDA Forest Service has created Ecological provinces, sections, and subsection \cite{cleland_ecological_2007}, and we include all ecological subsections within Oregon in our analysis. Generally speaking these are finer and finer partitions within which, the regional ecology is expected to be somewhat similar. While the regional ecology is not necessarily the state of forests, it is a good indicator as to regions in which forests, and behaviors of responses like forest biomass, are likely similar.
+
+Because ecological subsections are distinct from counties and states, some regions outside of Oregon are included in the ecological subsections in Oregon, but we only use observations within Oregon. Generally, provinces are the coarsest partition of the data while subsections are the finest. For this thesis we will be working exclusively with subsections. The plot in part (a) of \autoref{fig: oregon sample size} shows all subsections within oregon, as well as the number of sampled observations. %Likewise, the regions within our analysis but outside of Oregon may be viewed in \autoref{fig: county section overlap}.
+
+\section{Data Description}
+
+Because of step three in the sampling described above, there are many observations which are not visited and marked as empty, especially in urban regions. For instance, as shown in \autoref{fig: nonzero plots}, much of southeast Oregon is unsampled. Furthermore, as is shown by the histogram, there is a significant right skew. However, when limiting observations to forested (nonzero) plots, and using a fourth-root transformation, the data look quite symmetric, as shown in \autoref{fig: trans plots}.
+
+Transformations of the response, like the fourth-root transformation, are common within the forestry SAE literature \cite{white_hierarchical_2026, more}. While they can cause issues in variance estimates for frequentist models, in the Bayesian paradigm there is no issue, and hence we will use the fourth-root transformation implicitly for the remainder of this thesis. When computing estimates of variance, predictions will be transformed by the map
+$ y \mapsto y^4$
+before computing any estimates.
+
+\begin{figure}
+\centering
+\includegraphics[width = 0.45\linewidth]{figs/nonzero.png}
+\includegraphics[width = 0.5\linewidth]{figs/biomass_hist.png}
+\caption{The percent of sampled (forested) plots in each eco subsection and the distribution of biomass.}
+\label{fig: nonzero plots}
+\end{figure}
+
+\begin{figure}
+\centering
+\includegraphics[width = 0.65\linewidth]{figs/biomass_trans.png}
+\caption{The distribution of forested (nonzero) plots in Oregon under the fourth-root transformation.}
+\label{fig: trans plots}
+\end{figure}
+
+
+\begin{figure}
+\centering
+\includegraphics[width = 0.8\linewidth]{figs/mean_biomass.png}
+\caption{Mean biomass in each subsection. Grey areas area regions with full zero inflation}
+\label{fig: mean biomass}
+\end{figure}
+
+\subsection{Data Structure}
+The data have various different direct observations which one might wish to study, including number of trees, basal area, timber volume, dry biomass, and carbon sequestration. Within this analysis we are concerned only with the estimation of dry biomass (here, biomass). While this is derived from basal area, we use biomass because there is, in particular, a high demand for precise biomass estimates.
+
+In addition to direct observations, the forest service provides auxiliary observations of covariates such as tree canopy cover (TCC), elevation, and prism precipitation (PPT). Most statistical modeling in the context of forestry SAE is using these or similar covariates \cite{dettmann_review_2022}. A summary of the commonly used covariates are in \autoref{table: covariates}.
+
+\begin{table}
+\begin{tabular}{p{0.1\linewidth} | p{0.3\linewidth} | p{0.515\linewidth}}
+\hline 
+Acronym & Name & Description \\ \hline
+TCC & Tree Canopy Cover & Percent coverage of the tree canopy \\ \hline
+PPT & Prism Precipitation & \\ \hline
+ELEV & Elevation & Elevation, in meters \\ \hline
+EVT & Existing Vegetation Type & \\ \hline
+EVH & Existing Vegetation Height\footnote{estimated?} & \\ \hline
+EVC & Existing Vegetation Cover\footnote{same as above} & \\ \hline
+\end{tabular}
+\caption{Common covariates present in the data. \textcolor{blue}{to be filled in}}
+\label{table: covariates}
+\end{table}
+
+In addition to covariates, there miscellaneous auxiliary data such as (approximate) latitude and longitude of observations, county membership, and the eco-subsection labels. \textcolor{blue}{I know I have more to talk about here.}
+
+
+
+%\end{document}
+

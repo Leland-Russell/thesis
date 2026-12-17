@@ -1,0 +1,362 @@
+%\documentclass[twoside,12pt,bibstyle=chem-acs]{reedthesis}
+%
+%\usepackage{style}
+%
+%\begin{document}
+
+ \chapter{Methods}
+         \addcontentsline{toc}{chapter}{Methods}
+	\chaptermark{Methods}
+	\markboth{Methods}{Methods}
+	% The three lines above are to make sure that the headers are right, that the intro gets included in the table of contents, and that it doesn't get numbered 1 so that chapter one is 1.
+\label{chap: methods}
+
+Here we discuss the mathematical background necessary to explain models, and the proposed models we will use. We will start with clustering methods in \autoref{sec: clustering}, then we will review Bayesian methods and Bayesian model estimation in \autoref{sec: bayesian methods}. Finally, we will talk about spatiotemporal processes relevant to this work in \autoref{sec: spatiotemporal process}. Then in \autoref{sec: method} we will describe our proposed method.
+
+\section{Linear Mixed-Effects Models}
+\label{sec: lmms}
+The idea behind a linear mixed models (LMMs) is that, rather than fit every regression coefficient with fixed-effects, we assume the existence of some population-level parameter, with deviates for each group of some clustering, and call those deviates random-effects. In general, an LMM takes the form
+\begin{equation*}
+\bm{y}_j \sim N(\bm{X}_j\bm\beta + \bm{Z}_j \bm\alpha_j, \sigma^2I_{n_j}),
+\end{equation*}
+where $\bm{X}_j$, $\bm{Z}_j$ are fixed- and random-effect design matrices. We generally assume that any random-effect has a fixed-effect counterpart which is thought of as a population-level parameter, and that the random-effects are normally distributed:
+\begin{equation*}
+\bm\alpha_j \sim N(\bm0, \Sigma).
+\end{equation*}
+Here, however, we will only use random slopes, and so our model can be rewritten as 
+\begin{equation*}
+\bm{y}_j \sim N(\bm{X}_j\bm\beta + \alpha_j, \sigma^2),
+\end{equation*}
+with the assumption of normality in $\alpha$ reducing to the univariate case
+\begin{equation*}
+\alpha_j \sim N(0, \sigma^2_\alpha).
+\end{equation*}
+This is a standard simplification \cite{some, papers}, which we use for parsimonious model specification.
+
+The intuition behind why one would use a random-effects model, especially when predictions are required only on the regions included, is that random-effects allow a model to ``borrow strength'' from nearby regions by way of regularization of the $\alpha_j$ towards zero. We use an LMM instead of standard regression for exactly this reson.
+
+
+
+\section{Clustering methods for SAE}
+\label{sec: clustering}
+%Clustering methods in SAE contexts often are employ either: 
+There are many clustering methods which have been used for clustering in the spatial context. \citeauthor{kulldorff_satscan_1997} \cite{kulldorff_satscan_1997} developed software estimating clustering methods via scan statistics. These methods have been widely adopted, but draw criticism with respect to the unreasonable assumptions they may impose \cite{wakefield_bayesian_2013}. Other authors have proposed ``gap statistics'' \cite{tibshirani_estimating_2001}. These methods can be frequentist, but most methods proposed to SAE specifically have been Bayesian. 
+
+Bayesian clustering methods for SAE typically involve either
+(1) using priors which induce spatially contiguous regions to partition a dataset, unions thereof, or similar models \cite{knorrheld_bayesian_2000, hegarty_bayesian_2008, bhattacharyya_bayesian_2026}, or (2) Mixture models with spatially correlated group assignments \cite{povala_burglary_2020, fernandez_modelling_2002}. The former is nearly always estimated with  areal data while the latter is often estimated with point-referenced data. We give more focus to the latter as the proposed method here builds from the methodology, but discuss the former to provide context. 
+
+\subsection{Contiguous Clustering Methods}
+%\textcolor{blue}{maybe get rid of this? I think it could be nice though as some lit review for other clustering methods. Could also provide context for, say, future directions.}
+
+Suppose we have some $J$ areal units $\mathcal{A} = \{a_1, \dots, a_J\}$. Because these are discrete units, they can be represented as a graph with edges indicating adjacencies. For instance, the graph for the eco subsection in Oregon, plotted in \autoref{fig: mean biomass} is shown in \autoref{fig: oregon sbsc graph}. The problem of forming contiguous clusters is to find a partition $\mathcal{C} = \{C_1, \dots, C_G\}$ of $\mathcal{A}$ such that if $a_i, a_k \in C_g$, then there is a walk from $a_\ell$ to $a_k$ in the graph such that every intermediate vertex $a_\ell$ is also in $C_g$ \cite{knorrheld_bayesian_2000, come_bayesian_2024}. 
+Some authors have observed that working with contiguous clusters is too restrictive, and have suggested the use of priors inducing unions of contiguous clusters \cite{bhattacharyya_bayesian_2026}. \citeauthor{hegarty_bayesian_2008} \cite{hegarty_bayesian_2008} approached this question with the use of product partition models which need not necessarily be contiguous, but induce a similar structure. \citeauthor{wehrhahn_bayesian_2020} \cite{wehrhahn_bayesian_2020} use a restricted restaurant process in a mixture model like model to induce contiguous clusters. 
+We will refer to these methods as near-contiguous clustering.
+
+\begin{figure}
+\centering
+\input{figs/adjacency.tex}
+\caption{Graph of areal units of Oregon eco-subsections}
+\label{fig: oregon sbsc graph}
+\end{figure}
+
+
+Generally, a near-contiguous clustering method must then begin with a choice of areal unit, and create groupings wherein different areal units are expected to behave similarly. Of course, if an areal unit is heterogeneous, this method may not perform well, but otherwise these models allow for desirable inference where each group represents different population or neighborhood (depending on the application), and these populations may be monitored through the behavior of group-specific terms in models \cite{balocchi_crime_2023}.
+
+The priors over partitions are complex and when authors use MCMC for estimation, they typically employ blocked split-and-merge type samplers of partitions in conjunction with standard updates for other model parameters \cite{bhattacharyya_bayesian_2026,hegarty_bayesian_2008}. We will discuss methods for Bayesian model estimation later.
+
+\subsection{Mixture Models}
+A standard $G$-component mixture model takes the form \cite{yao_mixture_2024}
+\begin{equation}
+y_i ~|~ \bm{x}_i, \bm\Theta, \bm\mix, G \sim \sum_{g=1}^G \mix_g f_g(y_i; \bm{x}_i, \bm\Theta_g).
+\label{eq: simple mixture}
+\end{equation}
+Here $\bm\Theta_g$ are group-specific parameters and $f_g$ is the likelihood of a data-model. %For instance, if $\bm\Theta_g = (\bm\beta, \alpha_g)$, and $f(y_i; \bm\Theta_g) = \bm{x}_i^\top \bm\beta + \alpha_g$, then the above mixture model gains the same form as \autoref{eq: lm-mm}. 
+The interpretation of a mixture model is often aided by a group identifier $z_i$ which gives the group of observation $y_i$. Then, the (prior) probability that an observation $y_i$ is in group $g$ is $P(z_i = g) = \mix_g$. Given group identifiers, \autoref{eq: simple mixture} may be rewritten as
+\begin{equation*}
+y_i ~|~ \bm\Theta, z_i \sim f_{z_i}(y_i; \bm\Theta_{z_i}).
+\end{equation*}
+Furthermore, the probability that $z_i$ takes on any value $g$ is generally taken to be the posterior probality
+\begin{equation*}
+P(z_i = j) = \frac{\mix_jf_j(y_i; \bm\Theta_j)}{\sum_{k=1}^G \mix_k f_k(y_i; \bm\Theta_k)}.
+\end{equation*}
+
+ There are many benifits to using mixture models. For instance, they allow for previously established models like regression models to be naturally used for classification. Furthermore, any modifications to mixture models are compatible with this model provided they do not modify the behavior of group allocations. Therefore these can readily use different data models or treatment of covariates, and sampling for such models can be easily transferred.
+
+In general, mixture models oftentimes allow for simpler computation as well. Whereas near-contiguous methods often resort to split/merge algorithms to sample clusters given $G$, standard estimation techniques work readily for a simple mixture model. For instance, \citeauthor{gardini_mixture--experts_2025} \cite{gardini_mixture--experts_2025} fit a model like \autoref{eq: simple mixture} in \texttt{stan} \cite{guo_rstan_2015} where $G = 2$. Likewise, the model updates we derive for a mixture model of this form in \autoref{appendix: Computations} are easily implemented with a Gibbs sampler, which we will discuss soon. 
+
+There are types of mixture models, for instance when one wishes to estimate $G$, where computation becomes more difficult though. Furthermore, as we will discuss soon, these models can be estimated with Bayesian computational methods.
+
+%The inclusion of spatial processes in mixture models is not uncommon, and has already been discussed. Model estimation may become more complex, either through approximations of the posterior \cite{vanhatalo_spatiotemporal_2021}, or approximations of GPs \cite{datta_hierarchical_2016}.
+
+Unlike near-contiguous clustering methods, mixture models can be used with both point-referenced and areal data. Although there is not much work using mixture models for areal analyses, it can be done. The development of these methods is therefore widely applicable to contexts where point-reference data or areal data are provided. Likewise, any spatial prior may be used for the mixture weights in principle. Again, there is not much work using priors other than GPs, but some authors \cite{balocchi_crime_2023} have noted that GPs may sometimes induce too much smoothness in an areal context, so the use of CARs, or similar graph-based methods may be a reasonable alternative for areal data.
+
+%In this thesis, I propose mixture-based clustering methods areal data in an epidemiological context. I don't really know what I'm going to do yet, so this section can't really be complete. One thing that could be cool is to use both CAR and GP priors as a prior on the mixture allocations for a thorough comparison of the two. The remainder of this section will discuss the proposed work and outcomes.
+
+
+\section{Bayesian Methods}
+\label{sec: bayesian methods}
+
+\subsection{Bayesian Philosophy}
+
+In the Bayesian paradigm, all parameters are treated as unknown, representing our understanding of their behavior. Accordingly, a degree of belief in their behavior must be specified. This is called the prior. The result of a model, the posterior, represents an updated belief after observing data. Specifically, take the (frequentist) problem of estimating the mean of a distribution (e.g., estimating the mean biomass in a region):
+\begin{equation*}
+y_i \overset{iid}\sim N(\mu, \sigma^2) \tag{$i = 1, \dots, n$}
+\end{equation*}
+where $\sigma^2$ is known. Maximum likelihood estimates yield
+\begin{equation*}
+\hat\mu^{MLE} = \underset{\mu}{\mathrm{argmax}} \sum_{i=1}^n f(y_i; \mu) = \bar{y}, \hspace{0.2\linewidth} \hat\mu^{MLE} \sim N\left(\mu, \frac{\sigma^2}{n}\right)
+\end{equation*}
+The latter result about the distribution of $\hat\mu^{MLE}$ is importantly the sampling distribution of $\hat\mu^{MLE}$, not necessarily any reflection of $\mu$ itself. We can only make inference based on the likelihood of seeing data based on hypothetical values of $\mu$. Furthermore, frequentist methods assign equal weight to each simple hypothesis for $\mu$. That is, there is no shrinkage and the hypotheses (for example)
+\begin{equation*}
+H_0: \mu = 0 \hspace{0.2\linewidth} H_1: \mu = 10^{10}
+\end{equation*}
+have equal weight. While this is an appealing property, in most cases it is very unrealistic. In our data, for instance, we would be very unlikely for $\mu$ to be more than 1000 Tons of dry biomass, and even less likely to be more than 2000 Tons. The idea of a prior is to use this natural intuition, or results from previous analyses, to provide an improved model. Moreover, priors provide natural shrinkage, and having unconstrained assumptions on parameters, like with frequentist statistics, can harm inference \cite{strawderman_charles_2021}.
+
+In this case, we assign a $N(10, 300^2)$ prior. The mean is relatively arbitrary and reflects the fact that generally we expect to see some degree of forestation. The variance reflects our prior belief that we are unlikely to have a mean biomass of 1000 tons. In this case we have a fully specified model:
+%In the Bayesian setting, priors typically represent meaningful information about a parameter. Priors can be specified to replicate the result of frequentist analyses, like flat priors $f(\mu) \propto 1$ on an improper domain. However a proper Bayesian model typically assigns other priors. These induce shrinkage on the parameter and provide more interesting inference through posteriors. A typical prior on a centrality/mean parameter such as $\mu$ is a normal distribution. In this case, we have fully specified model, which we can write as:
+\begin{align*}
+y_i ~|~ \mu, \sigma^2 &\overset{iid}\sim N(\mu, \sigma^2), \\
+\mu &\sim N(10, 300^2)
+\end{align*}
+In this case, we can compute that the conditional distribution of $\mu$ given $y$ and $\sigma^2$ is:
+\begin{equation*}
+f(\mu ~|~ y, \sigma^2) \propto L(y; \mu, \sigma^2) f(\mu).
+\end{equation*}
+The left side is the conditional posterior distribution, and in this case it is known to be a normal distribution with a somewhat complicated mean and variance. Models where the (conditional) posterior is the same family as the prior are said to be (conditionally) conjugate. \textcolor{blue}{I think this is kind of a weird section, but important.}
+
+\subsection{Bayesian Computation}
+Generally, posterior distributions from Bayesian models are intractable and require simulation to provide reasonable approximation. While naive approaches like grid sampling may provide alternatives on low-dimensional parameter spaces, as the dimension of parameters increase this too becomes nearly impossible to use in practice. In its place, Markov Chain Monte Carlo (MCMC) methods are often use to construct a Markov chain whose stationary distribution is the posterior. Then, using heuristics, convergence to stationarity can be assessed from any finite MCMC chain, and draws from the approximate posterior can be used instead of an analytical posterior \cite{gelman_bayesian_2014}.
+
+There are other methods such as variational methods or laplace approximations \cite{something, something}, but draws from the approximate posterior are particularly useful for quantifying uncertainty. Furthermore, MCMC algorithms are often relatively easy to construct given convenient model specifications. For these reasons, we use MCMC as the primary form of computation within this thesis.
+
+Despite requiring computational methods, constructing models with well-behaved priors is still very desirable. For instance, as we will see, when priors are conditionally conjugate, we can speed up model estimation with different algorithms. The perspective of priors, therefore, in this thesis is not solely a way to express prior belief (we will attempt to use relatively vague priors), but rather as a convenience to assist with model estimation. This is not an uncommon perspective. In fact, many authors use Bayesian methods to estimate models only for convenience, sometimes even using priors so that maximum a posteriori estimates are equal to maximum likelihood estimates and proceeding with frequentist inference \cite{mollica_plmix_2020, more}. Furthermore, setting informative priors on auxiliary parameters other parameters whose interpretations may be vague could easily harm model fitness.
+
+The two MCMC samplers we will use in this thesis are the Metropolis Hastings (MH) sampler, and a Gibbs sampler. While the Gibbs sampler is the workhorse, allowing us to estimate most of these models quite quickly, a generalization of the MH algorithm will be used to accommodate certain additions to our model.
+
+\subsubsection{MCMC algorithms}
+The Metropolis Hastings (MH) algorithm is one of the simplest MCMC algorithms to implement, requiring only the ability to propose new parameter values randomly, and compute likelihoods and prior densities. The MH algorithm is proposal-based, where a random value from a transition kernel $q$ is proposed, and then accepted with some probability. The algorithm for the MH algorithm is in  \hyperref[alg: MH]{Algorithm }\autoref{alg: MH}. $q(\perp)$ indicates the generation of an arbitrary initial value (e.g., one may use the frequentist MLE if it is easy to compute, or sample from the prior) $L$ indicates a likelihood, and $f_{\bm\theta}$ indicates the prior density. In the case where $q$ is symmetric, the form of $A$ simplifies to
+%The Metropolis Hastings (MH) algorithm for Bayesian model estimation is in \hyperref[alg: MH]{Algorithm }\autoref{alg: MH}. Here, $q$ denotes a proposal distribution for parameters with $q(\perp)$ indicating an initial value and density $f_q$, $M$ indicates the number of iterations, and ${L}(\bm{y}; \bm\theta)$ indicates a likelihood. In cases where covariates are used, the likelihood changes slightly but the algorithm remains the same otherwise. If $q$ is a symmetric distribution, then the form of $A$ simplifies to
+\begin{equation*}
+A \gets \frac{{L}(\bm{y}; \bm\theta)}{{L}(\bm{y}; \bm\theta^{(i-1)})}
+	\frac{f_{\bm\theta}(\bm\theta)}{f_{\bm\theta}(\bm\theta^{(i-1)})}.
+\end{equation*}
+Finally, depending on the initial $\bm\theta^{(0)}$, a ``burn-in'' period is typically required for the chain to reach an approximate posterior. 
+
+
+\begin{algorithm}
+\begin{algorithmic}
+\State $\bm\theta^{(0)} \gets q(\perp)$
+\For{$i$ in $1,..., M$}
+	\State $\bm\theta \gets q(\bm\theta^{(i-1)})$
+	\State $A \gets \frac{{L}(\bm{y}; \bm\theta)}{{L}(\bm{y}; \bm\theta^{(i-1)})}
+	\frac{f_{\bm\theta}(\bm\theta)}{f_{\bm\theta}(\bm\theta^{(i-1)})}
+	\left(\frac{f_q(\bm\theta; \bm\theta^{(i-1)})}{f_q(\bm\theta^{(i-1)}; \bm\theta)}\right)^{-1}$
+%	\State $\alpha \gets \unif(0,1)$
+	\If{$\unif(0,1) \le \min(A,1)$}
+		\State $\bm\theta^{(i)} \gets \bm\theta$
+	\Else
+		\State $\bm\theta^{(i)} \gets \bm\theta^{(i-1)}$
+	\EndIf
+\EndFor
+\end{algorithmic}
+%\addtocounter{algorithm}{-1}
+\caption{The MH algorithm for model estimation}
+\label{alg: MH}
+\end{algorithm}
+
+While the MH algorithm is often easy to implement, its convergence may be slow. For instance, if a poor transition kernel $q$ is chosen, then the acceptance ratio will be slow, and convergence can take substantially longer if it occurs at all. Likewise, if there are multiple parameters in a model, proposing a new value for all at once may also have a poor acceptance ratio. One possible remedy for the latter issue is to individually propose and accept new parameters coordinatewise, or for classes of parameters. This means that there are more proposals, however, the parameters change less per proposal, and hence the probability of a bad proposal lowering the posterior ratio is much lower, and the mixing may improve. However, the transition kernel is still an issue.
+
+An alternative to MH which does not require a transition kernel is a Gibbs sampling. While this can require much more work from the practitioner, in the computation of conditional distributions, the mixing can be much faster. Given some parameter vector $\bm\theta = (\theta_1, \dots, \theta_p)$, if we know that
+\begin{align*}
+\theta_1 ~|~ \bm\theta_{-1} &\sim f(\bm\theta_{-1}) \\
+&\ \ \vdots \\
+\theta_p ~|~ \bm\theta_{-p} &\sim f(\bm\theta_{-p})
+\end{align*}
+For instance, if the priors on $\bm\theta$ are such that there is conditional conjugacy with the data, then this is reasonable to attain. Then the gibbs sampler, in \hyperref[alg: gibbs]{Algorithm }\autoref{alg: gibbs}, provides an appealing alternative which often converges faster \cite{gelman_bayesian_2014}.
+
+\begin{algorithm}
+\begin{algorithmic}
+\State $\bm\theta^{(0)} \gets q(\perp)$
+\For{$i$ in $1,\dots, M$}
+	\For{$j$ in $1, \dots, p$}
+		\State $\bm\theta^{(i)}_j \gets f(\bm\theta^{(i-1)}_{-j})$
+	\EndFor
+\EndFor
+\end{algorithmic}
+%\addtocounter{algorithm}{-1}
+\caption{The Gibbs algorithm for model estimation}
+\label{alg: gibbs}
+\end{algorithm}
+
+Posterior sampling with MCMC can be done piecemeal for parameters, and with different types of algorithms. For instance, if $\bm\theta = (\theta_1, \theta_2)$, an update for $\theta_1$ may be done with an MH proposal, while $\theta_2$ may be updated with a gibbs-type move. Such is the case in this thesis.
+%Finally, another option for improving samplers is to break up a sampler into different stages. For example, there could be one MH-proposal per parameter, with associated acceptance instead of one MH-proposal for all parameters at once. Alternatively, some parameter may be updated via MH proposals, and others via gibbs-type updates.
+
+\subsubsection{Reversible-Jump MCMC} %and inferring the number of clusters}
+\label{sbsc: rjmcmc}
+
+In statistical models where a parameter can change the dimension of the parameter vector, except in some special cases (e.g., \cite{pitman_exchangeable_1995}, check this) neither MH or Gibbs samplers can be used to estimate posterior distributions. Nonetheless, these are models in which we should be estimate posterior distributions over, and hence other methods for model estimation are required.
+
+A standard method for estimating models with parameters of variable dimensional is the ``Reversible-Jump'' (RJ) variant of MH \cite{green_reversible_1995,richardson_bayesian_1997}. This operates similarly to the MH algorithm, but requires a different understanding of the transition kernel $q$. The general goal is to, given some parameter $\bm\theta$ of dimension $\dim(\bm\theta) = p$, define a map
+\[R : \bm\Theta^{(p)} \to \bm\Theta^{(q)}, \]
+where $\bm\Theta^{(r)}$ is the $r$-dimensional parameter space of $\bm\theta$. Furthermore, for the convergence of our sampler, we require $R$ to be invertible (reversible). In order for this to be true though, we must have that $p$ and $q$ are equal, which we suppose is in general not true. We therefore say that (in the case that $p < q$) 
+\[R : \bm\Theta^{(p)} \times \R^{q-p} \to \bm\Theta^{(q)}. \]
+Then $R$ can exist so that there is an inverse 
+\[ J : \bm\Theta^{(q)} \to \bm\Theta^{(p)} \times \R^{q-p}. \]
+We then define a transition kernel $Q$ to sample from $\R^{q-p}$, as well as probabilities of raising and lowering $p_u$, $p_\ell$ the dimensions of $\bm\theta$. The general algorithm is included in \hyperref[alg: rj alg]{Algorithm }\autoref{alg: rj alg}, where 
+\[\left| \frac{\partial \bm\theta}{\partial (\bm\theta^{(i-1)}, w)} \right|\]
+ indicates the positive determinant of the jacobian. An implementation in the context of mixture models is included in \autoref{sec: rj mixtures}. 
+
+\begin{algorithm}
+\begin{algorithmic}
+\State $\bm\theta^{(0)} \gets q(\perp)$
+\For{$i$ in $1,\dots, M$}
+	\If{$\unif(0,1) \le p_u$}
+		\State $w \sim Q$
+		\State $\bm\theta \gets R(\bm\theta^{(i-1)}, w)$
+		\State $A \gets \frac{L(\bm{y}; \bm\theta)}{L(\bm{y}; \bm\theta^{(i-1)})} 
+			  \frac{f(\bm\theta)}{f(\bm\theta^{(i-1)})}
+			  \frac{p_\ell}{f_Q(w)p_u} 
+			  \left| \frac{\partial \bm\theta}{\partial (\bm\theta^{(i-1)}, w)}\right|$
+	\Else
+		\State $(\bm\theta, w) \gets J(\bm\theta^{(i)})$
+		\State $A \gets \frac{L(\bm{y}; \bm\theta)}{L(\bm{y}; \bm\theta^{(i-1)})} 
+			  \frac{f(\bm\theta)}{f(\bm\theta^{(i-1)})}
+			  \frac{p_u f_Q(w)}{p_\ell} 
+			  \left| \frac{\partial (\bm\theta,w)}{\partial \bm\theta^{(i-1)}}\right|$
+	\EndIf
+	\If{$\unif(0,1) < A$}
+		\State $\bm\theta^{(i)} \gets \bm\theta$
+	\Else
+		\State $\bm\theta^{(i)} \gets \bm\theta^{(i-1)}$
+	\EndIf
+\EndFor
+\end{algorithmic}
+%\addtocounter{algorithm}{-1}
+\caption{The RJ variant of the MH algorithm for sampling variable dimensional parameters. \textcolor{blue}{I have to stress here that the transition is the probability of the ``reversible jump'' happening after jumping. Both here (in the representation of $p_u, p_\ell$) and in the discussion above}}
+\label{alg: rj alg}
+\end{algorithm}
+
+Within the context of mixture models, \citeauthor{richardson_bayesian_1997} \cite{richardson_bayesian_1997} proposed a split-and-merge algorithm which we will use here.
+
+
+\subsubsection{Other methods for dimension-changing procedures}
+Reversible jump is a popular way to estimate models which may span multiple dimensions, and in particular mixture models with an unknown $G$. There are other methods that have been proposed though. \citeauthor{stephens_bayesian_2000} \cite{stephens_bayesian_2000}, for example, proposed an alternative to the method above which removes an identifiability constraint from \cite{richardson_bayesian_1997} as well as the computation of the jacobian. Furthermore, it removes the need for proposals as needed by MH algorithms, and instead computes a number of moves after which such a move will be effected. This can substantially improve the mixing of the algorithm in cases where the posterior is especially complex with respect to the parameter $G$. %\textcolor{blue}{maybe we could use this... I'm not sure yet because I have to start using data and see how this would work}.
+
+Other authors have proposed Dirichlet Processes (DP), or ``restaurant-processes'' (RP) for finite mixtures \cite{gelman_bayesian_2014, rodriguez_nested_2008, wehrhahn_bayesian_2020}. This does not necessarily need a split-and-merge algorithm to determine the number of clusters and instead uses a construction of the DP to implement simple samplers. %We will not use DP-based models here, but suffice it to say that they have been known to provide relatively simple model estimation procedures \cite{gelman_bayesian_2014}, but can overfit the number of mixtures \cite{something}.%\textcolor{blue}{I might talk more about DPs here, I'm unsure how exactly they will figure into this thesis}. 
+
+A special case of the DP is the RP, a metaphor wherein ``customer'' (observations) are assigned to ``table'' (clusters) within a restaurant, and each table has a ``dish'' (specific $\theta_g$) which all customers must eat. Again, these can often be implemented with some simplicity, but the number of groups in a model is proportional to $\log n$, the number of observations \cite{gelman_bayesian_2014}. In large datasets, this may be unfavorable as it may be preferable to have a more parsimonious cluster allocation. Some authors have proposed variants of clustering whereby multiple mixture components may be assigned to one group, often using some optimization to choose the allocations of clusters to groups \cite{ng_model-based_2021, baudry_combining_2010}. Here we are not concerned with ``collapsing'' mixture components, and hence will not use this. Furthermore, we prefer the parsimonious mixture components afforded by typical mixture models, and hence do not use DP-based methods.%We will consider these methods here as we are concerned with mixtures representing distinct behavior with respect to a response and possibly covariates for the purpose of improving model fitness.
+
+
+\section{Common Spatial Processes}
+\label{sec: spatiotemporal process}
+
+Spatiotemporal processes, as discussed here, offer flexible priors in Bayesian analyses. Though they might not provide widely interpretable results, they can explain significant spatial variability, and when used as hyperpriors, can be used in quite rigid models (i.e., simpler mixture models) to retain typical inference. Here we talk about two common processes: the Gaussian Process, and the Conditionally Autoregressive process. Both of these discussions are in the context of Bayesian analyses.
+
+\subsection{Gaussian Processes}
+A Gaussian Process (GP) is a distribution over random functions. It is therefore a very flexible distribution when used as a prior. Let $k:\R^\ell \times \R^\ell \to \R$ be a covariance function between two $\ell$-dimensional vectors. Likewise let $m:\R^{\ell \times n} \to \R^n $ be a mean function. Then, we say that
+\begin{equation*}
+\mu \sim GP(m,k) \hspace{0.025\linewidth}\text{when}\hspace{0.025\linewidth} \mu(\bm{X}) \sim N(m(\bm{X}), K(\bm{X})) \hspace{0.025\linewidth} \text{for any } \bm{X} = (\bm{x_1}, \dots, \bm{x_n}) \in \R^{\ell \times n}
+\end{equation*}
+So the support of a gaussian process is functions mapping $\R^\ell \to \R$. In the above, $K(\bm{X})$ is the covariance matrix induced by $k$:
+\begin{equation*}
+K(\bm{x}) = \begin{pmatrix}
+k(\bm{x_1}, \bm{x_1}) & \dots & k(\bm{x_1}, \bm{x_n}) \\
+\vdots & \ddots & \vdots \\
+k(\bm{x_n}, \bm{x_1}) & \dots & k(\bm{x_n}, \bm{x_n})
+\end{pmatrix}.
+\end{equation*}
+A common choice for $k$ is a gaussian covariance function
+\begin{equation*}
+k(\bm{x_i},\bm{x_j}) = s^2 \exp\left(-(\bm{x}_i - \bm{x}_j)^\top \Sigma^{-1} (\bm{x}_i - \bm{x}_j)\right).%}{v^2}\right).
+\end{equation*}
+where $s^2, \Sigma^{-1}$ are estimated seperately, or set by the user. This can take different interpretations including spatial distance in the case where $\bm{x}_j$ are spatial coordinates, or an autoregressive function if the $\bm{x}_j$ are univariate temporal coordinates. 
+Regardless, the GP imposes structure that points $\bm{x}_j$ which are proximal to some $\bm{x}_i$ with respect to the covariance function have high correlation $\mu$. Misspecification of the covariance function can hurt an analysis though, either leading to oversmoothed, or undersmoothed predictions \cite{some,papers}.
+
+
+%If $y_i \sim N(\mu(y_i), \sigma^2)$ and $\mu \sim GP(m, k)$ then the posterior $\mu ~|~ \bm{y}$ is the gaussian process with mean and variance informed by the multivariate normal-normal conjugacy. 
+We note that to sample from a multivariate normal typically requires the Cholesky decomposition of the covariance matrix, which is an $\mO(n^3)$ operation in general \cite{botev_data_2026,genz_mvtnorm_2000}. %In large datasets, such as the one we use here with 10,000 observations, this can take prohibitively long.  
+%We note though, that the multivariate normal-normal conjugacy implies that the mean function, for instance, updates as
+%\begin{equation*}
+%m' = \left(K^{-1} + \frac{n}{\sigma^2}I\right)^{-1}\left(K^{-1}m + \frac{n}{\sigma^2}\bar{y}\right)
+%\end{equation*}
+%and hence requires matrix inversions which take $\mO(n^3)$ time, where $n$ is the number of observations \cite{gelman_bayesian_2014}. 
+For modestly sized samples, then, GPs become computationally prohibitive. In our case, sampling from a Gaussian process over 10,000 observations would take far too long. Many authors have attempted to provide solutions involving Laplace approximations \cite{vanhatalo_spatiotemporal_2021} or using subsets of the observations \cite{gelman_bayesian_2014} to give a lower-rank matrix. The standard recently has been following \citeauthor{datta_hierarchical_2016} \cite{datta_hierarchical_2016} which provides a nearest-neighbor approximation for GPs which is linear in $n$. S
+
+\subsection{Conditionally Autoregressive Processes}
+Suppose we have some $J$ areal units and adjacency matrix $W$. For each pair $(i,j)$ of areal units, we define the graph laplacian $W^*$ of $W$ to be
+\begin{equation*}
+W^*_{ij} = \begin{cases}
+n_i & i = j \\
+-1 & i\neq j, W_{ij} = 1 \\
+0 & W_{ij} = 0
+\end{cases}.
+\end{equation*}
+Then following \citeauthor{halloran_estimation_2000} \cite{halloran_estimation_2000}, we say that $\bm\theta$ follows a (homogeneous) $CAR(\bar\theta, \rho, \tau^2)$ when
+\begin{equation}
+\theta_i ~|~ \bm\theta_{-i} \sim N\left(\frac{(1-\rho)\bar\theta + \rho\sum_{j=1}^nW_{ij}\theta_j}{\alpha}, \frac{\tau^2}{\alpha}\right), \hspace{0.075\linewidth} \alpha = 1-\rho+\rho\sum_{j=1}^nW_{ij}.
+\label{eq: car 1}
+\end{equation}
+This implies that
+\begin{equation}
+\bm\theta \sim N(\bar\theta, \tau^2(\rho W^* + (1-\rho)I)^{-1}).
+\label{eq: car 2}
+\end{equation}
+This is known as the Leroux-CAR model (here, just CAR model), but there are other CAR models (e.g., as in \cite{cressie_statistics_2011}). We see from \autoref{eq: car 1} why this is said to be conditionally autoregressive, as $\theta_i$ is informed both by the mean parameter $\bar\theta$, as well as the adjacent values of $\theta_j$. Conversely, for simulation, the characterization in \autoref{eq: car 2} is generally preferred.
+
+The CAR model is known to offer spatial smoothing, but often offers less smoothing than spatial priors like the GP \cite{balocchi_crime_2023}. In many cases this is desireable, as oversmoothed analyses tend to underestimate variance. The CAR model also provides a spatial process in situations where point-referenced data are not provided. Especially in epidemiology, this is often the case, and hence GP models are impractical to use.
+
+\subsection{Spatial Processes in a Mixture Context}
+
+%\textcolor{purple}{mixture models etc}
+Within the mixture modeling context, a spatial prior may be placed on the mixture weights so as to induce smoothness of the group allocations, and the mixture weights $\bm\mix$. 
+For instance, \citeauthor{vanhatalo_spatiotemporal_2021} \cite{vanhatalo_spatiotemporal_2021} used a similar model to the following:
+\begin{equation*}
+y_i ~|~ \bm\Theta, \bm\mix_i, G \sim \sum_{g=1}^G \mix_{ig} f(y_i; \bm\Theta_g),
+\end{equation*}
+where $f$ denotes some regression model, $\tau_{ig}$ is a softmax of logits, and the logits are generated by a spatiotemporal GP, similar to
+\begin{equation}
+\mix_{ig} = \frac{\phi_{ig}}{\sum_{g=1}^G \phi_{ig}}, \hspace{0.2\linewidth} \log\phi_{ig} \sim GP(0, \ell^2).
+\end{equation}
+In the above, $\ell^2$ denotes the typical euclidean norm.
+Other authors \cite{cheam_modelbased_2017,povala_burglary_2020,fernandez_modelling_2002} have used similar models. These allow for spatially (spatiotemporally) proximal observations to be assigned similar mixture weights, while not restricting groups to be spatially contiguous. Furthermore, the model estimation techniques for this model are relatively simple aside from estimating the logits from GPs. 
+
+Though these models have enjoyed some success, there is little work using other spatiotemporal processes (e.g., a CAR prior) to generate logits. Nonetheless, it is feasible that these might perform better in certain contexts where less smoothing is desired, or indeed be necessary if point-referenced observations are    not provided.
+
+\textcolor{blue}{I will likely include plots of something like group allocation prior probabilities under such a model...}
+
+\section{Proposed Model}
+\label{sec: method}
+
+We propose the following mixture model:
+\begin{alignat*}{2}
+y_{ik} &~|~ \bm\beta, \bm\alpha, \sigma^2_\eps, z_{ik} = j &&\sim N(\bm{x}_i \bm\beta + \alpha_j, \sigma_\epsilon^2), \\
+\bm\beta & &&\sim N(0, \tau^2 I_p), \\
+\alpha_j &~|~ \sigma^2_\alpha &&\sim N(0, \sigma_\alpha^2), \\
+z_{ik} &~|~ G,\bm\mix_k &&\sim \mult(\bm\mix_k),  \\
+\bm\mix_k &~|~ G, \bm\delta^{(k)} &&\sim \dir(\bm\delta^{(k)}),  \\
+\delta^{(k)}_j &~|~ \bm\phi_{1}, \dots, \bm\phi_G &&= \frac{\phi_{jk}}{\sum_{j=1}^G\phi_{jk}},\\
+\log\bm\phi_j & && \sim \Car(0, \rho, \varsigma^2) \\
+G & &&\sim \unif(1, G_{max}) \\
+\sigma^2_\eps &&&\sim IG(a_1,b_1), \\
+\sigma^2_\alpha &&&\sim IG(a_2,b_2).
+\end{alignat*}
+In the above, $\tau^2, \rho, \varsigma^2, G_{max}, a_1, b_1, a_2, b_2$ are priors, the values of which are included in \autoref{appendix: priors}. Most priors are chosen to allow for conditional conjugacy, and are assigned reasonably vague priors. 
+
+This is a mixture of regression models, where each group has the same fixed-effects but a different random effect. Furthermore, we use CAR-generated logits to bias areal units towards having similar group-assignments.
+Although this is technically a mixture of regression models, we stress that this is much simpler than it seems. Indeed, conditional on $\bm\beta$, $y - \bm{X}\bm\beta$ is essentially a gaussian mixture model with regularized centers. Furthermore, as will be discussed, the mixing for $\bm\beta$ is very fast, and hence the complexity of model estimation is not much more than such a guassian mixture model. Furthermore, we use reversible-jump to estimate the value of $G$.
+
+Although the model can be estimated via reversible jump, we will not use this model for the purposes of estimation. Though this may seem counterintuitive given that it would allow one to express uncertainty in the number of groups, for our purposes having a fixed value of $G$ will be useful for inference. Furthermore, as shown in \autoref{fig: rjmcmc mixing}, mixing is not consistent, and mixing can become very poor even after the chain has been relatively well behaved for a long time. For these reasons, we will use the maximum a posteriori estimate for $G$.
+
+The mixing in \autoref{fig: rjmcmc mixing} also displays the relative speed with which reasonable parameters can be estimated in the case where no spatial priors are used. It is unclear what an ideal value of $G$ is here, it may be the values at the end of the chain considering their relative stationarity, or it may be the ones visited for the longest. Regardless, we see that this initial estimate of four values is reached within only a few hundred iterations. \textcolor{blue}{I'm unsure how it will perform with spatial priors. This is a simulation with four groups... I have to check what's up with the end of the chain.}
+
+\begin{figure}
+\centering
+\includegraphics[width = 0.8\linewidth]{figs/rjmcmc_mixing.png}
+\caption{MCMC mixing for a reversible-jump mixture model with no spatial priors. Colors indicate the estimates of $\alpha_j$ for different $j \in [G]$.}
+\label{fig: rjmcmc mixing}
+\end{figure}
+
+
+I have not finished estimating this model, and verifying its correctness. However, the steps I am taking, as well as the steps for various intermediate models we may use for comparison are in \autoref{appendix: Computations}. I won't have much further discussion here until this model is estimated.
+
+%\end{document}

@@ -345,9 +345,5 @@ agg_data2 %>%
   labs(title = "log-posterior")
 ```
 
-```{r}
-mean(z != data$group)
-```
-
 
 

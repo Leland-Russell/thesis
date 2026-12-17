@@ -1,0 +1,37 @@
+%\documentclass[twoside,12pt,bibstyle=chem-acs]{reedthesis}
+%
+%\usepackage{style}
+%\appendix
+%\begin{document}
+
+ \chapter{For Next Semester}
+         \addcontentsline{toc}{chapter}{For Next Semester}
+	\chaptermark{For Next Semeste}
+	\markboth{For Next Semester}{For Next Semester}
+	% The three lines above are to make sure that the headers are right, that the intro gets included in the table of contents, and that it doesn't get numbered 1 so that chapter one is 1.
+\label{next sem}
+
+There is a decent bit that still has to be done. The next steps are as follows:
+
+\begin{enumerate}
+\itemsep0em
+\item Finish estimating the reversible-jump mixtures
+\item Implement spatial processes with CAR priors on mixture weights
+\item Write about the model implementation (e.g., mixing, considerations for implementation, etc.) in Methods
+\item Get nice figures of spatial clusters, compare to previous models I can fit and write
+\item Polish the Data section, and the other sections
+\end{enumerate}
+In addition, time permitting I would like to
+\begin{enumerate}
+\itemsep0em
+\setcounter{enumi}{5}
+\item Implement, or use the implementation of others (e.g., \cite{vanhatalo_spatiotemporal_2021} if they provide it), for this model but with GPs for mixture weights
+\item Consider the problem of region-level estimates, not just constructing the model, but using posterior predictives to compute actual estimates. An extension of this includes
+\item Compare models past simulations study for estimating correctness (e.g., KBAABB \cite{white_method_2025})
+\item Other methods for evaluating cluster robustness (e.g., Adjusted Rand Index)
+\item Using other covariates for random-effects instead of just random-intercepts
+\end{enumerate}
+
+
+
+%\end{document}

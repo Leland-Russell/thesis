@@ -1,0 +1,41 @@
+%\documentclass[twoside,12pt,bibstyle=chem-acs]{reedthesis}
+%
+%\usepackage{style}
+%\appendix
+%\begin{document}
+
+ \chapter{Priors}
+         \addcontentsline{toc}{chapter}{Priors}
+	\chaptermark{Priors}
+	\markboth{Priors}{Priors}
+	% The three lines above are to make sure that the headers are right, that the intro gets included in the table of contents, and that it doesn't get numbered 1 so that chapter one is 1.
+\label{appendix: priors}
+
+\begin{table}
+\centering
+\begin{tabular}{p{0.2\linewidth} | p{0.4\linewidth} | p{0.2\linewidth}}
+Parameter & Use & Value \\ \hline
+$\tau^2$ & $\bm\beta \sim N(0,\tau^2I_p)$ & 1000 \\ \hline
+$a_1$ & $\sigma^2_\eps \sim IG(a_1, b_1)$ & 2 \\ \hline
+$b_1$ & $\sigma^2_\eps \sim IG(a_1, b_1)$ & 1 \\ \hline
+$a_2$ & $\sigma^2_\alpha \sim IG(a_1, b_1)$ & 0.5 \\ \hline
+$b_2$ & $\sigma^2_\alpha \sim IG(a_1, b_1)$ & 1 \\ \hline
+$G_{max}$ & $G \sim \unif(1,G_{max})$ & 10 (will change) \\ \hline
+$\delta$ & $\bm\mix \sim \dir(\delta \bm{1}_G)$ & 1 \\ \hline
+$\rho$ & $\log\bm\phi_j \sim \Car(0,\rho, \varsigma^2)$ & 0.5 (will change) \\ \hline
+$\varsigma^2$ & $\log\bm\phi_j \sim \Car(0,\rho, \varsigma^2)$ & 1 \\ \hline
+\end{tabular}
+\caption{All prior values used within the thesis. To be expanded probably.}
+\label{table: priors}
+\end{table}
+
+All priors used within this thesis are in \autoref{table: priors}. For the most part these are taken to provide vague priors, many of which are informed by the literature (e.g., \cite{richardson_bayesian_1997,white_hierarchical_2026}) but a few require some more explanation.
+
+\subsubsection{Priors for $\sigma^2_\alpha$} We take the priors $a_2$ and $b_2$ to be 0.5 and 1 respectively so that the conditional mean of $\sigma^2_\alpha ~|~ \bm\alpha \cdots$ is the sample variance estimator. In particular, the mean of an $IG(a,b)$ is $\frac{b}{a-1}$, so the mean of the conditionally conjugate update for $\sigma^2_\alpha$ is 
+\[ \frac{b_2 + \frac{1}{2} \bm\alpha^\top \bm\alpha}{a_2 + G/2-1} = \frac{\frac{1}{2}}{\frac{1}{2}} \frac{\bm\alpha^\top \bm\alpha + 2}{G-1}, \]
+which is $\hat\sigma^2_{\bm\alpha} + \frac{2}{G-1}$. A nontrivial value of $b_2$ is required to have nontrivial variance of the inverse gamma, and a small value is taken to minimally affect the mean. We use these priors because often $G$ is relatively small so that modest values for $a_2$ may exert an unwanted underestimation of the variance.
+
+\subsubsection{Priors for $\log\bm\phi_j$}
+These are not set in stone. These may, and likely will, change as I actually get this model implemented. We may also choose $\rho$ via MH-proposals, in which case we need a further prior (e.g., Beta(2,2)). These are just temporary values.
+
+%\end{document}

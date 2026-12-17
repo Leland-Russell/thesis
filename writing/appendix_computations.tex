@@ -1,8 +1,8 @@
-\documentclass[twoside,12pt,bibstyle=chem-acs]{reedthesis}
-
-\usepackage{style}
-\appendix
-\begin{document}
+%\documentclass[twoside,12pt,bibstyle=chem-acs]{reedthesis}
+%
+%\usepackage{style}
+%\appendix
+%\begin{document}
 
  \chapter{Computations}
          \addcontentsline{toc}{chapter}{Computations}
@@ -11,6 +11,13 @@
 	% The three lines above are to make sure that the headers are right, that the intro gets included in the table of contents, and that it doesn't get numbered 1 so that chapter one is 1.
 \label{appendix: Computations}
 
+%\section{Computational Notes}
+%{\color{blue}{I might not include this, but it's here in case more things come up.}}
+%Generally all probabilities are used as logarithms to avoid numeric instability. Accordingly the log-sum-exp \cite{something} trick is used when sums of probabilities (e.g., complements, normalizing factors) are needed.
+
+%Generally, static covariance matrices $\Sigma$ are represented as the Cholesky representation $L$ for which $LL^\top = \Sigma$. This allows for fast sampling from multivariate normals.
+
+%All computations were done in R \cite{R}, and all replication materials are available \href{https://github.com/leland-russell/thesis}{at the this link}.
 
 \section{Mixed effects model updates}
 We derive conditional probability distributions for a gibbs samplers based on the model
@@ -236,6 +243,7 @@ and note that by dirichlet-multinomial conjugacy,
 \end{align*}
 
 \section{Selecting $G$ with reversible-jump}
+\label{sec: rj mixtures}
 We now suppose that we would like to make inferences for $G$, and provide the model
 \begin{alignat*}{2}
 y_i &~|~ \bm\beta, \bm\alpha, \sigma^2_\eps, z_i = j &&\sim N(\bm{x}_i \bm\beta + \alpha_j, \sigma_\epsilon^2), \\
@@ -332,16 +340,7 @@ The first term is the ratio of priors, whereas the second is $P_{alloc}$.
 
 \subsection{Birth/Death move}
 
-The birth/death move is implemented similarly to the one described in \cite{richardson_bayesian_1997}. Although we encountered issues with increasingly small acceptance probabilities. In brief, the acceptance probability for the move in \cite{richardson_bayesian_1997} is 
-\begin{equation*}
-A_{birth} = \frac{f(\bm\mix') %f(\bm\alpha')
- (G+1)! f(\bm{z} ~|~ \bm\mix')}{f(\bm\mix)%f(\bm\alpha)
- G! f(\bm{z} ~|~ \bm\mix)} \frac{1/(G^*+1)}{f(w_1)} \left|
-\frac{\partial (\bm\mix', \bm\alpha')}{\partial (\bm\mix, \bm\alpha, w_1, w_2)}
-\right|
-\end{equation*}
-and $f(\bm{z}')/f(\bm{z}) = (1-w_1)^{n}$ where $w_1 \sim \Beta(1,G)$. For any nontrivial $w_1$ and $n$, this cases $\min(A_{birth}, 1)$ to be a vanishingly low probability. Accordingly, we include a re-allocation move. We describe these moves now.
-
+%{\color{blue}{this section is unfinished. I won't jump straight into their move in any sort of final version, this is here for me, mostly}}
 In the death case, we randomly sample some empty component $j$ and then apply the map
 \begin{equation*}
 h: (\bm\mix, \bm\alpha) \mapsto \left(
@@ -356,15 +355,25 @@ h^{-1}: (\bm\mix, \bm\alpha, w_1, w_2) \mapsto \left(
 \end{equation*}
 In the inverse mapping, the index of $w_1$ and $w_2$ is such that the identifiability constraint is satisfied; there is a unique such index so it is well defined.
 
-The birth case operates by sampling $w_1 \sim \Beta(1, G)$ and $w_2 \sim f(\alpha)$ where $f(\alpha)$ is the prior. Then, we identify the $j$ such that $\alpha_j < w_2 < \alpha_{j+1}$\footnote{We may only have one sides of these inequalities if $w_2 < \alpha_1$ or $w_2 > \alpha_G$.} and re-allocate the observations $\bm{y}_j, \bm{y}_{j+1}$ into the three groups. Then the acceptance probabilities are computed with
+The birth case operates by sampling $w_1 \sim \Beta(1, G)$ and $w_2 \sim f(\alpha)$ where $f(\alpha)$ is the prior. Then, we identify the $j$ such that $\alpha_j < w_2 < \alpha_{j+1}$\footnote{We may only have one sides of these inequalities if $w_2 < \alpha_1$ or $w_2 > \alpha_G$.} and re-allocate the observations $\bm{y}_j, \bm{y}_{j+1}$ into the three groups. From here, the acceptance probabilities are computed with
 \begin{equation*}
-A_{birth} = \frac{f(\bm\mix') %f(\bm\alpha')
+A_{birth} = \frac{L(\bm{y}; \bm\alpha', \bm{z}')}{L(\bm{y}; \bm\alpha, \bm{z})}\frac{f(\bm\mix') %f(\bm\alpha')
  (G+1)! f(\bm{z}')}{f(\bm\mix)%f(\bm\alpha)
- G! f(\bm{z})} \frac{1/(G^*+1)}{f(w_1) P_{alloc}} \left|
+ G! f(\bm{z})} \frac{1/(G^*+1) P_{unalloc}}{f(w_1) P_{alloc}} \left|
 \frac{\partial (\bm\pi', \bm\alpha')}{\partial (\bm\pi, \bm\alpha, w_1, w_2)}
 \right|,
 \end{equation*}
-where $G^*$ is the number of empty components and $P_{alloc}$ is as above. For the death case, we let $A_{death}$ be the inverse. We do not include $f(w_2)$ in the above as it cancels out with $f(\bm\alpha')/f(\bm\alpha)$.
+where $G^*$ is the number of empty components and $P_{alloc}$ is as above, and $P_{unalloc}$ is the probability of the groups collapsing to the original arrangement, as this may be nontrivial when we consider two adjacent groups. For the death case, we let $A_{death}$ be the inverse. We do not include $f(w_2)$ in the above as it cancels out with $f(\bm\alpha')/f(\bm\alpha)$.
+
+We note that this deviates from \citeauthor{richardson_bayesian_1997} \cite{richardson_bayesian_1997}. In particular, they do not reallocate groups. Because the do not do this, the likelihood does not change, the ratio of priors values for $\bm{z}$ is not introduced, and $P_{alloc}$ and $P_{unalloc}$ are unnecessary. Accordingly, their probabilities are computed with
+\begin{equation*}
+\frac{f(\bm\mix') %f(\bm\alpha')
+ (G+1)! f(\bm{z} ~|~ \bm\mix')}{f(\bm\mix)%f(\bm\alpha)
+ G! f(\bm{z} ~|~ \bm\mix)} \frac{1/(G^*+1)}{f(w_1)} \left|
+\frac{\partial (\bm\mix', \bm\alpha')}{\partial (\bm\mix, \bm\alpha, w_1, w_2)}
+\right|.
+\end{equation*}
+In the above, $f(\bm{z}')/f(\bm{z}) = (1-w_1)^{n}$. For any nontrivial $w_1$ and $n$, this causes $\min(A_{birth}, 1)$ to be a vanishingly low probability. Furthermore, if $w_1$ is low enough such that the ratio is only modest, then it was generally low enough to where its xdensity prevented acceptence. We encountered issues with exactly this. Furthermore, when a low probability move was accepted and a new component was born, since groups are not reallocated, the subsequent update of $\bm\mix$ gave this group a low mixture weight and it was subsequently killed. Accordingly, we include a re-allocation move as described above.
 
 
 \section{CAR Spatial Process}
@@ -428,7 +437,7 @@ So any proposed $\bm\phi$ is distributed by some $\Car(0, \rho, \cdot)$ distribu
 
 
 
-\newpage
-\printbibliography[heading=bibintoc]
+%\newpage
+%\printbibliography[heading=bibintoc]
 
-\end{document}
+%\end{document}

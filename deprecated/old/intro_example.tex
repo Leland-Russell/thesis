@@ -1,0 +1,104 @@
+
+\subsection{A standard SAE model for counts}
+\label{sbsc: standard SAE}
+This section may (will) be changed if we aren't modeling counts data.
+Suppose we wish to model the occurrence of a disease. Further, suppose that a disease occurs in the population with probability $p$. If we suppose occurrences are independent, possibly because the disease is not contagious, for instance, then the number of occurrences is a binomial($n,p$) distribution, where $n$ is the size of the population. Oftentimes, it will be easier to use the poisson approximation of the binomial \cite{elliott_spatial_2000}, in which case this will be poisson$(np)$ distributed.
+
+The above setting is not readily applicable to contexts such as epidemiology where we wish to understand the spread of an infectious disease. However, it can form a base to build on. Particularly, we note that if some portion $j$ of the population experiences relatively equal risk of infection, then the observations will be conditionally independent, and we can make the approximation
+\begin{equation*}
+y_{ij} \sim \pois(n_j \cdot p_j)
+\end{equation*}
+Furthermore, we may model the probability of infection within region $j$ with covariates, in a generalized linear model (GLM), in which case the above becomes
+\begin{equation}
+y_{ij} \sim \pois(n_j e^{\rho_{ij}}), \hspace{0.1\linewidth} \rho_{ij} = \bm{x}_{ij}^\top \bm\beta.
+\label{eq: counts}
+\end{equation}
+Here, $e^{\rho_{ij}}$, is analogous to the probability $p_j$ above; for instance, an interpretation is that $e^{\rho_{ij}}$ is the probability (expected by the model) of this individual becoming infected with a disease. More commonly in the literature though, the rate of the poisson is modeled as a product of the expected counts $E_{ij}$, and the relative risk $e^{\eta_{ij}}$ \cite{wehrhahn_bayesian_2020}
+\begin{equation*}
+y_{ij} \sim \pois(E_{ij} e^{\eta_{ij}}), \hspace{0.1\linewidth} \eta_{ij} = \bm{x}_{ij}^\top \bm\beta.
+\end{equation*}
+For some different $\bm\beta$. This is largely the same, except the interpretation of $e^{\eta_{ij}}$ changes so that values about one indicate relatively expected risk, values below one indicate less risk then expected, and values above one indicate a higher-risk population.
+
+A natural extension of the model in \autoref{eq: counts} is to model $\eta_{ij}$ with a mixed-effects model, in which case we have
+\begin{equation*}
+\eta_{ij} = \bm{x}_{ij}^\top \bm\beta + \bm{u}_{ij}^\top \bm\alpha_j,
+\end{equation*}
+where $\bm{u}_{ij}$ is a vector of covariates and $\bm\alpha_j$ are the random effects for areal unit $j$. Further additions have been made to these models in the same way additions may be made to Gaussian models, including the use of spatial and/or temporal information, mixture models, and more. Before moving on though, we will briefly touch on estimation with these models. Given parameters $\hat{\bm\beta}, \hat{\bm\alpha}$, it is standard to use an empirical best linear unbiased predictor (eBLUP) for estimation. There are two which are frequently used in SAE, these being the Battese-Harter-Fuller \cite{battese_error-components_1988} (BHF), and the Fay-Herriot \cite{fay_estimates_1979} (FH). The former involves estimating individual observation (a ``unit-level'' model), and the latter involves estimating areal such as the mean of sum, instead of individual observations (an ``area-level'' model)\footnote{we will not concern ourselves with area-level models in this thesis}. In either case, once a model has been fit, the eBLUP estimate is
+\begin{equation}
+\hat{y}_j^{BLUP} \sim \pois\left(E_{j} \cdot e^{\hat{\eta}_j^{BLUP}}\right), \hspace{0.1\linewidth} 
+\hat\eta_j^{BLUP} = \bar{\bm{x}}_{j}^\top \hat{\bm\beta} + \bar{\bm{u}}_{j}^\top \hat{\bm\alpha}_j,
+\end{equation}
+where $\bar{\bm{x}}_{j}$ and $\bar{\bm{u}}_{j}$ are the average of covariate values among all individuals in a population (as opposed to individuals within a sample). We note that another sensible way to define $\hat{\eta}_j^{BLUP}$ is
+\addtocounter{equation}{-1}
+\begin{equation}
+\hat{\eta}_j^{BLUP} = \frac{1}{N_j} \sum_{i=1}^{N_j} \bm{x}_{ij}^\top \hat{\bm\beta} + \bm{u}_{ij}^\top \hat{\bm{\alpha}}_j,
+\end{equation}
+where $N_j$ is the size of the population in area $j$. Since we have a linear model, these are exactly equal. In particular, we know that
+\begin{equation*}
+\frac{1}{N_j} \sum_{i=1}^{N_j} \bm{x}_{ij}^\top \hat{\bm\beta} + \bm{u}_{ij}^\top \hat{\bm{\alpha}}_j = \frac{1}{N_j}\left(\left(\sum_{i=1}^{N_j} \bm{x}_{ij}^\top\right) \hat{\bm\beta} + \left(\sum_{i=1}^{N_j} \bm{u}_{ij}^\top\right) \hat{\bm\alpha}_j\right) = \bar{\bm{x}}_{j}^\top \hat{\bm\beta} + \bar{\bm{u}}_{j}^\top \hat{\bm\alpha}_j.
+\end{equation*}
+So either form may be used. Although, with the incorporation of spatial effects, the latter may introduce substantial computational cost. I do not know...
+
+
+
+
+
+\subsection{A motivating (frequentist) example}
+\label{sbsc: freq example}
+Here we consider a simple example in the form of a standard random-intercepts mixed effects model. 
+Suppose we have some response $y_{ij}$, of individual $i$ in an areal unit $j$ modeled with covariates $\bm{x}_{ij}$ as
+\begin{equation}
+y_{ij} = \bm{x}_{ij}^\top \bm\beta + \alpha_j + \epsilon_{ij}, \hspace{0.05\linewidth} \hat{y}_{ij} = \bm{x}_{ij}^\top \hat{\bm\beta} + \hat\alpha_j, \hspace{0.05\linewidth} \hat{\mu}_j = \frac{1}{n_j}\sum_{i=1}^{n_j} \hat{y}_{ij}%\hspace{0.05\linewidth} \hat{y}_{ij} = \bm{x}_{ij}^\top \bm\beta + \alpha_j
+\label{eq: simple lme},
+\end{equation}
+where $\epsilon_{ij} \sim N(0,\sigma^2)$ is the residual of the model and $\hat\mu_j$ is the estimated mean of the response in group $j$. Moreover, it is often assumed that the random effect $\alpha_j$ is normal:
+\begin{equation}
+\alpha_j \overset{\iid}{\sim} N(0,\sigma_\alpha^2)
+\label{eq: standard RI}
+\end{equation}
+for some variance $\sigma_\alpha^2$.
+If the areal units are highly heterogeneous, covariates may not accurately capture the variability of the response within the units. Then the residuals within some group %$j$, $(y_{ij} - \hat{y}_{ij})_{i=1}^{n_j}$
+will be large, and the error of the estimates $\hat{\mu}_j$ will be large.
+
+Conversely, suppose the areal units are unnecessarily small, and there are multiple units which behave similarly. In this case, each group's random effect $ \alpha_j$ will be estimated independently of the others, and hence each will have a higher variance, thus inflating the variance in any estimate from the model. 
+
+Although there are no closed form solutions for the variance of the random effects, we may analyze the ordinary least squares (OLS) estimators in the frequentist context to gain an understanding of the effect of mis-specification in both cases. Particularly, suppose that we impose the linear model
+\begin{equation*}
+\hat{\bm{y}_i} = \bm{X}^\top\hat{\bm\beta}%\tag{$i = 1, \dots, n$}
+\end{equation*}
+where $\bm{X}$ is the design matrix. The variance of the regression coefficients are
+ \cite{keener_theoretical_2010}
+\begin{equation*}
+\var(\hat{\bm\beta}) = \sigma^2(\bm{X}^\top \bm{X})^{-1}. %,
+%\hspace{0.05\linewidth}  \widehat{\var(\hat{\bm\beta})} = \hat{\sigma}^2 (\bm{X}^\top\bm{X})^{-1},
+%\hspace{0.05\linewidth} \hat{\sigma}^2  = \frac{1}{n-p}\sum_{i=1}^n (y_i - \hat{y}_i)^2.
+\end{equation*}
+If the areal units are highly heterogeneous and covariates do not capture the trend of the response well, then the residuals of the model will be high, raising ${\sigma}^2$, the variance of the residuals.
+
+Conversely, suppose there is some set $J$ of areal units with identical behavior of the response. 
+If each of the $|J|$ units are given individual regression coefficients the variance of each regression coefficient will be proportional to $\var(\hat{\beta}_{j}) \propto n_j^{-1}$ for $j \in J$. Conversely, if each all $|J|$ regression coefficients are collectively assigned one regression coefficient $\beta_{j^*}$, although the variance of the residuals ${\sigma}^2$ may be mostly unchanged%\footnote{The denominator of the estimate for $\sigma^2$ will be reduced by $|J|-1$ since we remove this many columns in the design matrix, technically reducing the variance estimate, but this is minor in most cases.}
+, the variance of $\hat{\beta}_{j^*}$ will be
+\begin{equation*}
+\var(\hat{\beta}_{j^*}) \propto \left(\sum_{j \in J}n_j\right)^{-1} \propto \left(\sum_{j \in J}\var(\hat{\beta}_j)^{-1}\right)^{-1}.
+\end{equation*}
+While shrinkage in the values of the random effects does lessen the effect of mis-specification in this case, the effect remains and the variance estimates will be inflated. 
+The use of areal units which represent distinct behaviors of the response is therefore important for the creation of predictive regression models. 
+
+The first case may not always be avoidable---indeed, values of the response may be aggregated across regions when distributed to ensure, say, confidentiality of the subjects. When there is a sufficiently fine areal unit, it may hopefully be avoided.
+The second case may be avoidable given a method to cluster similar areal units into one group for the regression model.
+The problem of choosing similar areal units, under this framing, naturally leads to the problem of clustering wherein we attempt to select (in some unsupervised fashion) partitions of the data into some $G$ groups where observations in each group behaves differently from observations in the others, but similarly to those within the same.
+
+\subsection{A Clustering Method}
+\label{sbsc: simple clustering}
+For a mixed-effects model like in \autoref{eq: simple lme}, a simple solution to the above issue could be to estimate a mixture model over the random effects. In this context, rather than imposing the assumption that the random effects are independently normal as in \autoref{eq: standard RI}, we suppose that each areal unit belongs to one of $G$ groups, and the random effect for each group is independently normal, that is
+\begin{equation}
+\alpha_j ~|~ g_i = \alpha_{g_i} \sim N(0, \sigma^2_\alpha) %\sum_{k=1}^K \pi_k N(\mu_\alpha, \sigma_\alpha^2).
+\end{equation}
+or given an unknown group assignment of a cluster,
+\addtocounter{equation}{-1}
+\begin{equation}
+y_{ij} \sim \sum_{g=1}^G \mix_k N(\bm{x}_{ij}^\top \bm\beta + \alpha_g, \sigma^2).
+\label{eq: lm-mm}
+\end{equation}
+Where $\bm\tau$ are non-negative weights summing to unity---herein referred to as mixture weights. And indeed, methods like this have been proposed and implemented within the literature \cite{proust_estimation_2005,verbeke_linear_1996}. The mixture model is used purely to improve model fitness, but oftentimes, the interpretations of groups belonging to mixtures has great meaning as well. Indeed, each group has a particular random-effect, and hence interpretations of the random-effects relative to each other allows for meaningful inference on the groups.
+

@@ -1,0 +1,355 @@
+
+
+```{r}
+library(tidyverse)
+library(bayesrules)
+library(mvtnorm)
+library(sf)
+library(igraph)
+install.packages("ggtypst", repos = "https://yousa-mirage.r-universe.dev"); library(ggtypst)
+```
+
+```{r}
+dpi = 300
+```
+
+
+```{r}
+oregon_sbsc = read_rds("../data/oregon_ecomap.rds")
+oregon_sample = read_rds("../data/oregon_sample.rds")
+oregon_sbsc = oregon_sbsc %>%
+  filter(SUBSECTION %in% unique(oregon_sample$SUBSECTION))
+
+load("~/Downloads/county_sf.rda")
+county_sf = county_sf %>%
+  filter(STATEFP == 41)
+```
+
+```{r}
+tmp_oregon_sample = oregon_sample %>%
+  group_by(SUBSECTION) %>%
+  mutate(idx = 1:n())
+
+# select a subsection to vary the sample size of
+thesbsc = "342Bi"
+
+
+mask = oregon_sbsc$SUBSECTION %in% unique(oregon_sample$SUBSECTION)
+
+vars = sapply(seq(1, 195, by=3), function (n) {
+  thedata = tmp_oregon_sample %>%
+    filter(SUBSECTION != thesbsc | idx <= n)
+  
+  l = thedata %>%
+    lm(DRYBIO_AG_TON_TPA_ADJ_live ~ SUBSECTION, data = .)
+  ols_var = predict(
+    l, oregon_sbsc[oregon_sbsc$SUBSECTION == thesbsc,],
+    se.fit = T, allow.new.levels = T
+  )$se
+  
+  lmm_var = thedata %>%
+    lme4::lmer(DRYBIO_AG_TON_TPA_ADJ_live ~ (1 | SUBSECTION), data = .) %>%
+    predict(., oregon_sbsc[
+      oregon_sbsc$SUBSECTION == thesbsc,], 
+      se.fit = T, allow.new.levels = T
+    ) %>%
+    .$se
+  
+  lmm_var/ols_var
+})
+
+p = ggplot() +
+  geom_line(aes(x = seq(1, 195, by=3), y = vars)) +
+  labs(x = "Sample Size", y = "Variance Ratio") +
+  theme_bw() +
+
+  theme(
+    text = element_typst(size = 10, colour = "#102A43"),
+    legend.title = element_typst(size = 12, colour = "#102A43")
+  ); p; ggsave("../writing/figs/smaller_samples.png", width = 5, height = 3, dpi = dpi)
+```
+
+
+```{r}
+oregon_sbsc$n = sapply(oregon_sbsc$SUBSECTION, 
+                       function (s) {sum(oregon_sample$SUBSECTION == s)})
+
+p = oregon_sbsc %>%
+  filter(SUBSECTION %in% unique(oregon_sample$SUBSECTION)) %>%
+  ggplot() +
+  geom_sf(aes(fill = n)) +
+  scale_fill_viridis_c(trans = "log10") +
+  labs(fill = "Sample Size") +
+  theme_void() +
+  theme(
+    legend.text = element_typst(size = 10, colour = "#102A43"),
+    legend.title = element_typst(size = 12, colour = "#102A43")
+  ) +
+  annotate_typst("(a)", -125.5, 48.25, scale = 2) +
+  xlim(-126, NA); p; ggsave(
+    "../writing/figs/oregon_sample_sizesA.png", p, width = 5, height = 4, dpi = dpi
+  )
+```
+
+```{r}
+oregon_sbsc = oregon_sbsc %>%
+  filter(SUBSECTION %in% unique(oregon_sample$SUBSECTION))
+
+
+l = oregon_sample %>%
+  lm(DRYBIO_AG_TON_TPA_ADJ_live ~ SUBSECTION, data = .)
+mask = oregon_sbsc$SUBSECTION %in% unique(oregon_sample$SUBSECTION)
+vars = predict(
+  l, oregon_sbsc[oregon_sbsc$SUBSECTION %in% unique(oregon_sample$SUBSECTION),],
+  se.fit = T
+)$se
+oregon_sbsc$varlm = NA
+oregon_sbsc$varlm[mask] = vars
+
+l = oregon_sample %>%
+  lme4::lmer(DRYBIO_AG_TON_TPA_ADJ_live ~ (1 | SUBSECTION), data = .)
+
+vars = predict(l, oregon_sbsc, se.fit = T, allow.new.levels = T)$se
+oregon_sbsc$varlmm = vars
+
+range = c(
+  min(c(oregon_sbsc$varlm, oregon_sbsc$varlmm)),
+  max(c(oregon_sbsc$varlm, oregon_sbsc$varlmm))
+)
+```
+
+```{r}
+p = oregon_sbsc %>%
+  filter(SUBSECTION %in% unique(oregon_sample$SUBSECTION)) %>%
+  ggplot() +
+  geom_sf(aes(fill = varlm)) +
+  scale_fill_viridis_c(
+    trans = "log10", 
+    limits = range,
+  ) +
+  labs(fill = "Sample Variance") +
+  theme_void() +
+  theme(
+    legend.text = element_typst(size = 10, colour = "#102A43"),
+    legend.title = element_typst(size = 12, colour = "#102A43")
+  ); p; ggsave("../writing/figs/lm_vars.png", width = 5, height = 3, dpi = dpi)
+```
+
+```{r}
+p = oregon_sbsc %>%
+  filter(SUBSECTION %in% unique(oregon_sample$SUBSECTION)) %>%
+  ggplot() +
+  geom_sf(aes(fill = varlmm)) +
+  scale_fill_viridis_c(trans = "log10", limits = range) +
+  labs(fill = "Sample Variance") +
+  theme_void() +
+  theme(
+    legend.text = element_typst(size = 10, colour = "#102A43"),
+    legend.title = element_typst(size = 12, colour = "#102A43")
+  ); p;# ggsave("../writing/figs/lmm_vars.png", width = 5, height = 3, dpi = dpi)
+```
+
+```{r}
+p = oregon_sbsc %>%
+  filter(SUBSECTION %in% unique(oregon_sample$SUBSECTION)) %>%
+  ggplot() +
+  geom_sf(aes(fill = varlmm/varlm)) +
+  scale_fill_viridis_c(breaks = 0:50/50, limits = c(NA, 1)) +
+  labs(fill = "Variance Reduction") +
+  theme_void() +
+  theme(
+    legend.text = element_typst(size = 10, colour = "#102A43"),
+    legend.title = element_typst(size = 12, colour = "#102A43")
+  ) +
+  annotate_typst("(b)", -125.5, 48.25, scale = 2) +
+  xlim(-126, NA); p; ggsave(
+    "../writing/figs/var_reductionB.png", p, width = 5, height = 4, dpi = dpi
+  )
+```
+
+
+
+```{r}
+p = ggplot() +
+  geom_sf(data = oregon_sbsc, aes(fill = SECTION), linewidth = 0) +
+  geom_sf(data = county_sf, alpha = 0, linewidth = 0.25, color = "black") +
+  scale_fill_viridis_d(option = "D") +
+  theme_void() +
+  theme(legend.position = "none");p; ggsave(
+    "../writing/figs/section_county_disagreement.png", p, width = 5, height = 3, dpi = dpi
+  )
+```
+
+```{r}
+set.seed(0)
+y = rnorm(30, 4, 5)
+p = plot_normal_normal(mean = 2, sd = 2, sigma = 5, y_bar = mean(y), n = length(y)) +
+  theme_bw() +
+  labs(x = "µ",
+       y = "",
+       fill = "") +
+  theme(
+    axis.text = element_typst(size = 10, colour = "#102A43"),
+    axis.title.x = element_typst(size = 12, colour = "#102A43"),
+    axis.text.y = element_blank(),
+    axis.ticks.y = element_blank(),
+    legend.position = "inside",
+    legend.position.inside = c(0.125, 0.875),
+    legend.background = element_rect(fill = fill_alpha("red", 0)),
+    legend.text = element_typst(size = 10, colour = "#102A43")
+  ) +
+  scale_fill_viridis_d(); p; ggsave(
+    "../writing/figs/prior_posterior.png", p, width = 7, height = 4
+  )
+```
+
+```{r}
+set.seed(0)
+y = c(
+  rnorm(3000, 0, 1),
+  rnorm(7000, 8,5)
+)
+
+p = ggplot() +
+  geom_histogram(aes(y), bins = 40, color = "grey60") +
+  theme_bw() +
+  theme(
+    axis.text = element_typst(size = 10, colour = "#102A43"),
+    axis.title = element_typst(size = 12, colour = "#102A43"),
+    axis.text.y = element_blank(),
+    axis.ticks.y = element_blank(),
+    legend.position = "inside",
+    legend.position.inside = c(0.125, 0.875),
+    legend.background = element_rect(fill = fill_alpha("red", 0)),
+    legend.text = element_typst(size = 10, colour = "#102A43")
+  ); p; ggsave(
+    "../writing/figs/gmm.png", p, width = 7, height = 4
+  )
+```
+
+```{r}
+p = oregon_sample %>%
+  group_by(SUBSECTION) %>%
+  reframe(nonzero = 100 * mean(DRYBIO_AG_TON_TPA_ADJ_live != 0)) %>%
+  left_join(oregon_sbsc, .) %>%
+  ggplot(aes(fill = nonzero)) +
+  geom_sf() +
+  theme_void() +
+  scale_fill_viridis_c() +
+  theme(
+    legend.text = element_typst(size = 10, colour = "#102A43"),
+    legend.title = element_typst(size = 12, colour = "#102A43")
+  ) +
+  labs(fill = "% forested"); p; ggsave(
+    "../writing/figs/nonzero.png", width = 5, height = 4, dpi = dpi
+  )
+```
+
+```{r}
+p = oregon_sample %>%
+  ggplot(aes(DRYBIO_AG_TON_TPA_ADJ_live)) +
+  geom_histogram(bins = 50, color = "grey60", linewidth = 0.2) +
+  theme_bw() +
+  theme(
+    text = element_typst(size = 10, colour = "#102A43"),
+    title = element_typst(size = 12, colour = "#102A43")
+  ) +
+  labs(x = "Biomass", y = "Count"); p; ggsave(
+    "../writing/figs/biomass_hist.png", width = 6, height = 4
+  )
+```
+
+```{r}
+p = oregon_sample %>%
+  filter(DRYBIO_AG_TON_TPA_ADJ_live > 0) %>%
+  ggplot(aes(DRYBIO_AG_TON_TPA_ADJ_live^(1/4))) +
+  geom_histogram(bins = 50, color = "grey60", linewidth = 0.2) +
+  theme_bw() +
+  theme(
+    text = element_typst(size = 10, colour = "#102A43"),
+    title = element_typst(size = 12, colour = "#102A43")
+  ) +
+  labs(x = r"($#text[(Forested Biomass)]^(1 / 4)$)", y = "Count"); p; ggsave(
+    "../writing/figs/biomass_trans.png", width = 6, height = 4
+  )
+```
+
+```{r}
+p = oregon_sample %>%
+  group_by(SUBSECTION) %>%
+  reframe(mean = mean(DRYBIO_AG_TON_TPA_ADJ_live)) %>%
+  left_join(oregon_sbsc, .) %>%
+  ggplot(aes(fill = mean)) +
+  geom_sf() +
+  theme_void() +
+  scale_fill_viridis_c(trans = "log10") +
+  theme(
+    legend.text = element_typst(size = 10, colour = "#102A43"),
+    legend.title = element_typst(size = 12, colour = "#102A43")
+  ) +
+  labs(fill = "Biomass"); p; ggsave(
+    "../writing/figs/mean_biomass.png", width = 5, height = 4, dpi = dpi
+  )
+```
+
+
+
+
+```{r}
+set.seed(10)
+W = oregon_sbsc %>%
+  stLMM::car_graph(id = "SUBSECTION") %>%
+  .$adjacency %>%
+  as.matrix()
+
+Wstar = diag(sapply(colnames(W), function (w) {
+  sum(oregon_sample$SUBSECTION == w)
+})) - W
+
+rho = 0.5
+car = c(
+  rmvnorm(1, mean = rep(0, nrow(Wstar)), 
+          sigma = solve(rho * Wstar + (1-rho) * diag(1, nrow(Wstar))))
+)
+names(car) = colnames(Wstar)
+
+p = oregon_sbsc %>%
+  ggplot(aes(fill = car)) +
+  geom_sf() +
+  theme_void() +
+  scale_fill_viridis_c(begin = 0, end = 1) +
+  annotate_typst("(a)", -124.5, 48, scale = 2) +
+  theme(legend.position = "none"); p; ggsave(
+    "../writing/figs/sim_car.png", p, width = 4, height = 4, dpi = dpi
+  )
+```
+
+```{r}
+set.seed(1)
+oregon_sample %>%
+  ggplot(aes(LON, LAT, z = DRYBIO_AG_TON_TPA_ADJ_live)) +
+  stat_summary_hex(bins = 51) +
+  scale_fill_viridis_c(trans = "log10")
+
+xy = expand.grid(seq(1,5, length.out = 60),
+                 seq(1,5, length.out = 60))
+
+C = dist(xy)
+C = exp(-1/2*C)
+C = as.matrix(C)
+C[upper.tri(C)] <- t(C)[upper.tri(C)]
+m = c(rmvnorm(1, rep(0, nrow(xy)), C))
+
+p = ggplot() +
+  stat_summary_2d(aes(xy[,1], xy[,2], z = m), bins = 60) +
+  scale_fill_viridis_c() +
+  theme_void() +
+  annotate_typst("(b)", 1.25,4.75, scale = 2) +
+  theme(legend.position = "none"); p; ggsave(
+    "../writing/figs/sim_gp.png", p, width = 4, height = 4
+  )
+```
+
+
+
+

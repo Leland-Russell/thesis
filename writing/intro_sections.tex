@@ -8,20 +8,22 @@
     \chapter*{Preface}
 	This is an example of a thesis setup to use the reed thesis document class.
 	
-	    \chapter*{List of Abbreviations}
-		You can always change the way your abbreviations are formatted. Play around with it yourself, use tables, or come to CUS if you'd like to change the way it looks. You can also completely remove this chapter if you have no need for a list of abbreviations. Here is an example of what this could look like:
+	    \chapter*{List of Mathematical Symbols}
 
 	\begin{table}[h]
 	\centering % You could remove this to move table to the left
 	\begin{tabular}{ll}
-		\textbf{ABC}  	&  American Broadcasting Company \\
-		\textbf{CBS}  	&  Columbia Broadcasting System\\
-		\textbf{CDC}  	&  Center for Disease Control \\
-		\textbf{CIA}  	&  Central Intelligence Agency\\
-		\textbf{CLBR} 	&  Center for Life Beyond Reed\\
-		\textbf{CUS}  	&  Computer User Services\\
-		\textbf{FBI}  	&  Federal Bureau of Investigation\\
-		\textbf{NBC}  	&  National Broadcasting Corporation\\
+		$\bm{x}$	  		& Vector of ($p$) covariates				\\
+		$\bm{X}$			& Design matrix for fixed-effects			\\
+		$\bm{\beta}$  		& Vector of ($p$) regression coefficients 		\\
+		$n_j$			& Number of observations in areal unit $j$		\\
+		$\hat{\theta}$		& Estimated value for parameter $\theta$			\\
+		$G$				& Number of groups/clusters				\\
+		$\bm\mix$			& Convex mixture weights of length $G$; i.e., $\bm\mix \ge 0$, $\bm{1}^\top \mix = 1$			\\
+		$L(y; \theta)$ 		& Likelihood of the data $y$ under the parameter $\theta$ \\
+		$GP(m, k)$ 		& Gaussian process with mean/covariance function $m$ and $k$ \\
+		$\Car(\bar\theta, \rho, \tau^2)$ & Conditionally autoregressive process with mean $\bar\theta$, \\ &correlation $\rho$, and scale $\tau^2$
+		
 	\end{tabular}
 	\end{table}
 	

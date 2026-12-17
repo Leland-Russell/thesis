@@ -453,14 +453,14 @@ birth_death = function (
     ret = death(
       mixweights = mixweights, alpha = alpha, G = G, sigma2_alpha = sigma2_alpha,
       sigma2_eps = sigma2_eps, groups = groups, Gmax = Gmax, a2 = a2, b2 = b2, delta = delta,
-      yminusXbeta = yminusXbeta, n = n, p = p, Gempty = Gempty
+      yminusXbeta = yminusXbeta, n = n, p = p, Gempty = Gempty, nj = nj
     )
   }
   ret = ret
 }
 
 bd_alloc_probs = function (
-  j, alpha, weight, w2, yminusXbeta, groups,
+  j, alpha, weight, yminusXbeta,
   sigma2_eps, n, G, j123, gidx
 ) {
 
@@ -470,7 +470,7 @@ bd_alloc_probs = function (
     return (alloc_probs)
   }
   for (k in j123) {
-    alloc_probs[gidx,k] <-
+    alloc_probs[gidx,which(j123 == k)] <-
         dnorm(yminusXbeta[gidx], alpha[k], sqrt(sigma2_eps), log = T)
   }
   alloc_probs[gidx,] = t(t(alloc_probs[gidx,]) + weight[j123])
@@ -502,19 +502,23 @@ bd_prob = function (
   groups, new_groups,
   w1, Gempty,
   Gmax, a2, b2, delta,
-  yminusXbeta, n, p, gidx, j123, P_alloc
+  yminusXbeta, n, p, gidx, j123,
+  P_alloc, P_unalloc
 ) {
   
   # doing the birth proposal
   # death proposal is 1/A
-  browser()
   
   lik_ratio = 
-    sum(dnorm(yminusXbeta[gidx], alpha[groups[gidx]], sqrt(sigma2_eps), log = T)) -
-    sum(dnorm(yminusXbeta[gidx], new_alpha[new_groups[gidx]], sqrt(sigma2_eps), log = T))
+    sum(dnorm(yminusXbeta[gidx], new_alpha[new_groups[gidx]], sqrt(sigma2_eps), log = T)) - 
+    sum(dnorm(yminusXbeta[gidx], alpha[groups[gidx]], sqrt(sigma2_eps), log = T))
   
-  new_prior_z = sum(new_mixweights[new_groups[gidx]])
-  prior_z = sum(mixweights[groups[gidx]])
+  new_prior_z = sum(sapply(1:new_G, function (j) {
+    (new_groups == j) * new_mixweights[j]
+  }))
+  prior_z = sum(sapply(1:G, function (j) {
+    (groups == j) * mixweights[j]
+  }))
   
   prior_ratio =
     log(ddirichlet(exp(new_mixweights), rep(delta, new_G))) +
@@ -526,11 +530,12 @@ bd_prob = function (
   proposal_density =
     -log(Gempty+1) -
     dbeta(w1, delta, delta * G, log = T) -
-    P_alloc
+    P_alloc + P_unalloc
   
   
   # this is the jacobian
   jac = G * log(1-w1)
+  # we could also numerically estimate the jacobian as below:
 #  x = c(exp(mixweights), w1) # no need to include w2, identity map
 #  jac = jacobian(
 #    func = function (x) {
@@ -542,7 +547,7 @@ bd_prob = function (
 #  
 #  jac = log(abs(det(jac)))
   
-  prior_ratio + proposal_density + jac # proposal probability
+  lik_ratio + prior_ratio + proposal_density + jac # proposal probability
 }
 
 birth = function (
@@ -567,14 +572,19 @@ birth = function (
   } else {
     new_alpha = c(alpha, w2)
     new_mixweights = c(mixweights - log(1-w1), log(w1))
+    
+    new_mixweights = c(mixweights + log(1-w1), log(w1))
+    
+    new_groups = groups
+    insert_loc = G+1
   }
     
   gidx = (new_groups == insert_loc-1) | (new_groups == (insert_loc+1))
   j123 = max(1, insert_loc-1):min(G+1, insert_loc+1)
   
   alloc_probs = bd_alloc_probs(
-    j = insert_loc, alpha = new_alpha, weight = new_mixweights, w2 = w2,
-    yminusXbeta = yminusXbeta, groups = new_groups,
+    j = insert_loc, alpha = new_alpha, weight = new_mixweights,
+    yminusXbeta = yminusXbeta,
     sigma2_eps = sigma2_eps, n = n, G = G + 1, j123 = j123, gidx = gidx
   )
   new_groups = bd_realloc(
@@ -589,7 +599,19 @@ birth = function (
     }
   }))
   
-  browser()
+  P_unalloc = alloc_probs[,-which(j123 == insert_loc)]
+  if (length(j123) == 2) {
+    P_unalloc = 0
+  } else {
+    P_unalloc = P_unalloc - matrixStats::rowLogSumExps(P_unalloc)
+    P_unalloc = sum(sapply(1:n, function (i) {
+      if (new_groups[i] %in% j123) {
+        P_unalloc[i,groups[i]-min(j123)+1] # this line is suspect
+      } else {
+        0
+      }
+    }))
+  }
   
   A = bd_prob (
     mixweights = mixweights, new_mixweights,
@@ -599,15 +621,17 @@ birth = function (
     groups = groups, new_groups = new_groups,
     w1 = w1, Gempty = Gempty,
     Gmax = Gmax, a2 = a2, b2 = b2, delta = delta,
-    yminusXbeta, n = n, p = p, gidx = gidx, j123 = j123, P_alloc = P_alloc
+    yminusXbeta, n = n, p = p, gidx = gidx, j123 = j123, 
+    P_alloc = P_alloc, P_unalloc = P_unalloc
   )
+  
   
   if (!is.infinite(A) && runif(1) < exp(A)) {
   
     return (list(
-      weights = mixweights,
-      alpha = alpha,
-      groups = groups
+      weights = new_mixweights,
+      alpha = new_alpha,
+      groups = new_groups
     ))
   } else {
     return (list(
@@ -619,9 +643,9 @@ birth = function (
 }
 
 death = function (
-  mixweights, alpha, G, sigma2_alpha, groups,
+  mixweights, alpha, G, sigma2_alpha, sigma2_eps, groups,
   Gmax, a2, b2, delta,
-  X, y, n, p, Gempty, nj
+  yminusXbeta, n, p, Gempty, nj
 ) {
   j = sample(Gempty, 1)
   k = 0
@@ -637,29 +661,67 @@ death = function (
   w1 = exp(mixweights[k])
   new_mixweights = mixweights[-k] - logSumExp(mixweights[-k])
   new_alpha = alpha[-k]
+    
+  new_groups = groups
+  if (k < G) {
+    for (i in (k+1):G) {
+      new_groups[groups == i] = i-1
+    }
+  }
+  new_G = G-1
+  
+  j123 = max(k-1, 1):min(k+1, G)
+  gidx = groups == k-1 | groups == k+1
+  
+  alloc_probs = bd_alloc_probs(
+    j = k, alpha = alpha, weight = mixweights,
+    yminusXbeta = yminusXbeta,
+    sigma2_eps = sigma2_eps, n = n, G = G + 1, j123 = j123, gidx = gidx
+  )
+  
+  P_alloc = sum(sapply(1:n, function (i) {
+    if (groups[i] %in% j123) {
+      alloc_probs[i,groups[i]-min(j123)+1]
+    } else {
+      0
+    }
+  }))
+  
+  P_unalloc = alloc_probs[,-which(j123 == k)]
+  if (length(j123) == 2) {
+    P_unalloc = 0
+  } else {
+    P_unalloc = P_unalloc - matrixStats::rowLogSumExps(P_unalloc)
+    P_unalloc = sum(sapply(1:n, function (i) {
+      if (groups[i] %in% j123) {
+        P_unalloc[i,new_groups[i]-min(j123)+1] # this line is suspect
+      } else {
+        0
+      }
+    }))
+  }
+  
   
   # bd_prob is defined for the birth case, in this case, then inverse
   # so we act as though we just created the new component with w1, w2 from
   # new_alpha and new_mixweights
   A = -bd_prob (
-    new_mixweights, G-1, sigma2_alpha,
-    mixweights, G,
-    w1, Gempty-1,
-    Gmax, a2, b2, delta,
-    X, y, n, p
+    new_mixweights = mixweights, mixweights = new_mixweights,
+    G = G-1, new_G = G, 
+    sigma2_alpha = sigma2_alpha, sigma2_eps = sigma2_eps,
+    alpha = new_alpha, new_alpha = alpha,
+    groups = new_groups, new_groups = groups,
+    w1 = w1, Gempty = Gempty-1,
+    Gmax = Gmax, a2 = a2, b2 = b2, delta = delta,
+    yminusXbeta = yminusXbeta, n = n, p = p, gidx, j123,
+    P_alloc = P_alloc, P_unalloc = P_unalloc
   )
   
   if (runif(1) < exp(A)) {
-    if (k < G) {
-      for (i in (k+1):G) {
-        groups[groups == i] = i-1
-      }
-    }
-    
     return (list(
       weights = new_mixweights,
       alpha = new_alpha,
-      groups = groups
+      groups = new_groups
     ))
   } else {
     return (list(

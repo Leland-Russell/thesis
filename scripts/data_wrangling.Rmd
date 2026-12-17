@@ -1,0 +1,103 @@
+
+```{r}
+library(tidyverse)
+library(sf)
+library(tidycensus)
+```
+
+```{r}
+ecomap = read_rds("../data/ecomap.rds")
+load("../data/county_sf.rda")
+county_sf = st_transform(county_sf, st_crs(ecomap)) %>%
+  filter(STATEFP == 41)
+
+oregon_sample = read_rds("../data/oregon_sample.rds")
+oregon_sample = oregon_sample[!is.na(oregon_sample$SUBSECTION),]
+unique(oregon_sample$SUBSECTION)
+
+ecomap = ecomap %>%
+  filter(SUBSECTION %in% unique(oregon_sample$SUBSECTION))
+
+#ecomap_intersect = ecomap %>%
+#  st_intersection(., st_difference(county_sf)) %>%
+#  .[,1:3] %>%
+#  unique()
+
+
+write_rds(ecomap, "../data/oregon_ecomap.rds")
+```
+
+```{r}
+spxy = read_rds("../data/spxy.rds")
+spxy = as.data.frame(spxy)
+spxy$LON = sapply(spxy$geometry, function (s) {
+  s[1]
+})
+spxy$LAT = sapply(spxy$geometry, function (s) {
+  s[2]
+})
+
+aux = read_rds("../data/conus_aux_pltcn.rds")
+res = read_rds("../data/conus_resp_pltcn.rds")
+
+spxy = spxy %>% dplyr::select(-geometry)
+
+oregon_sample = left_join(
+  aux, 
+  spxy
+)
+
+oregon_sample = oregon_sample %>%
+  left_join(
+    .,
+    res
+  )
+
+# oregon_sample = oregon_sample[oregon_sample$STATECD == 41,]
+oregon_sample = oregon_sample %>%
+  filter(!is.na(SUBSECTION))
+
+oregon_sample[is.na(oregon_sample)] <- 0
+
+oregon_sample = oregon_sample[
+  oregon_sample$SUBSECTION %in% oregon_sample[oregon_sample$STATECD == 41,]$SUBSECTION,
+]
+
+write_rds(oregon_sample, "../data/oregon_sample.rds")
+```
+
+```{r}
+oregon_sample = oregon_sample %>%
+  dplyr::select(
+    DRYBIO_AG_TON_TPA_ADJ_live, COUNTYFIPS, elev, lfevc, lfevh, ppt, tcc23, LON, LAT
+  )
+
+colnames(oregon_sample) <- c(
+  "biomass", "county", "elev", "evc", "evh", "ppt", "tcc", "x", "y"
+)
+
+county_lookup = lapply(
+  unique(oregon_sample$county),
+  function (code) {
+    code = substring(code, 3)
+    gsub(" County", "", x = tidycensus::fips_codes[
+      (tidycensus::fips_codes$county_code == code) &
+        (tidycensus::fips_codes$state == "OR"),
+    ]$county)
+  }
+)
+
+names(county_lookup) <- unique(oregon_sample$county)
+
+county_imputation_function = function (county_list) {
+  sapply(county_list, function (x) {
+    county_lookup[[x]]
+  })
+}
+
+oregon_sample$county = county_imputation_function(oregon_sample$county)
+
+write_rds(oregon_sample, "../data/clean_oregon_sample.rds")
+```
+
+
